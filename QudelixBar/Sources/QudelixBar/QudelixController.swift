@@ -1046,7 +1046,7 @@ final class QudelixController: ObservableObject {
             return
         }
         let nameBytes = data[3..<end].prefix { $0 != 0 }
-        guard let raw = String(bytes: nameBytes, encoding: .utf8) else { return }
+        guard let raw = QxPacket.wholeText(Array(nameBytes)) else { return }
         let name = Self.displayName(raw)
         let stored = name.isEmpty ? nil : name
         if presetNames[idx] != stored { presetNames[idx] = stored }
@@ -1687,9 +1687,9 @@ final class QudelixController: ObservableObject {
         slotEdited = false
         deviceSlotCustom = false
         awaitSlotEcho(index, marks: true)
-        if let name = Self.nameOnSave(source: eqSourceName,
-                                      existing: presetNames[index],
-                                      unchangedSinceSource: curveMatchesSource) {
+        if let name = Self.nameToWrite(source: eqSourceName,
+                                       existing: presetNames[index],
+                                       unchangedSinceSource: curveMatchesSource, index: index) {
             setPresetName(index, name)
         }
     }

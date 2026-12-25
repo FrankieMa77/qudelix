@@ -637,7 +637,7 @@ final class QxSession {
         let end = min(Int(data[2]), data.count)
         guard end > 3 else { presetNames[index] = nil; return }
         let nameBytes = data[3..<end].prefix { $0 != 0 }
-        guard let raw = String(bytes: nameBytes, encoding: .utf8) else { return }
+        guard let raw = QxPacket.wholeText(Array(nameBytes)) else { return }
         let name = QudelixController.displayName(raw)
         presetNames[index] = name.isEmpty ? nil : name
     }

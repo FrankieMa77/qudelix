@@ -187,9 +187,10 @@ package final class PresetSlotsModel {
                 }
                 if saved {
                     var wantedName: String??
-                    if let name = QudelixController.nameOnSave(source: self.host.eq.currentSourceName,
-                                                               existing: self.names[index],
-                                                               unchangedSinceSource: self.host.eq.curveMatchesSource) {
+                    if let name = QudelixController.nameToWrite(source: self.host.eq.currentSourceName,
+                                                                existing: self.names[index],
+                                                                unchangedSinceSource: self.host.eq.curveMatchesSource,
+                                                                index: index) {
                         let stored = QxPacket.truncatingUTF8(QudelixController.displayName(name),
                                                              to: QxPacket.maxPresetNameBytes)
                         if (try? await session.renamePreset(index: index, name: name)) != nil {

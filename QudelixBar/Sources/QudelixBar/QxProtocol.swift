@@ -287,6 +287,13 @@ enum QxPacket {
         return out
     }
 
+    static func wholeText(_ bytes: [UInt8]) -> String? {
+        for cut in 0...min(3, bytes.count) {
+            if let text = String(bytes: bytes.dropLast(cut), encoding: .utf8) { return text }
+        }
+        return nil
+    }
+
     static func notifiedValue(_ data: [UInt8]) -> Int? {
         guard data.count >= 6 else { return data.count >= 3 ? Int(data[2]) : nil }
         return data.dropFirst(2).prefix(4).reduce(0) { $0 << 8 | Int($1) }

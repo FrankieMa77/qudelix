@@ -47,6 +47,16 @@ extension QudelixController {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    nonisolated static func nameToWrite(source: String?, existing: String?,
+                                        unchangedSinceSource: Bool, index: Int) -> String? {
+        if let name = nameOnSave(source: source, existing: existing,
+                                 unchangedSinceSource: unchangedSinceSource) { return name }
+        guard existing == nil else { return nil }
+        let wanted = displayName(source ?? "")
+        let isNumber = wanted.hasPrefix("Preset ") && Int(wanted.dropFirst(7)) != nil
+        return wanted.isEmpty || isNumber ? "Preset \(index + 1)" : wanted
+    }
+
     nonisolated static func nameOnSave(source: String?, existing: String?,
                                        unchangedSinceSource: Bool) -> String? {
         guard unchangedSinceSource else { return nil }

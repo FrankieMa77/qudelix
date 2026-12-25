@@ -646,6 +646,9 @@ package enum QudelixCLI {
 
         case .presetSave(let index):
             try await session.savePreset(index: index)
+            if let names = try? await session.namedPresets(), names[index] == nil {
+                try await session.renamePreset(index: index, name: "Preset \(index + 1)")
+            }
             report(json, text: "saved to preset \(index + 1)", object: ["slot": index + 1])
 
         case .presetRename(let index, let name):
