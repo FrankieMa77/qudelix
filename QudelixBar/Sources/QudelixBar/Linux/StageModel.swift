@@ -84,8 +84,7 @@ package struct StageModelState: Equatable {
     }
 
     package var isCustomPreset: Bool {
-        settings.enabled && !settings.audiblyEquals(.music)
-            && !settings.audiblyEquals(.movie) && !settings.audiblyEquals(.theater)
+        settings.enabled && !StagePresetChoice.allCases.contains { $0.isSelected(settings) }
     }
 }
 
@@ -474,7 +473,7 @@ package final class StageModel {
     }
 
     package func applyPreset(_ preset: StageSettings, editedFor key: String?) {
-        setStage(preset, editedFor: key)
+        setStage(state.settings.taking(room: preset), editedFor: key)
     }
 
     package func setEarCalibration(_ db: Double, editedFor key: String?) {

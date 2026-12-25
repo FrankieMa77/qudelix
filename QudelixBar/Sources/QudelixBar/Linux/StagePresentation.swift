@@ -215,7 +215,7 @@ package enum StagePresetChoice: CaseIterable {
     }
 
     package func isSelected(_ s: StageSettings) -> Bool {
-        s.enabled && s.audiblyEquals(settings)
+        s.enabled && s.isRoom(settings)
     }
 }
 

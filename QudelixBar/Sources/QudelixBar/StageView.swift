@@ -91,14 +91,16 @@ struct StageView: View {
 
     private func rooms(_ uid: String?) -> some View {
         let presets: [StageSettings] = [.music, .movie, .theater]
-        let matched = presets.firstIndex { stageState.stage.audiblyEquals($0) }
+        let matched = presets.firstIndex { stageState.stage.isRoom($0) }
         let custom = stageState.stage.enabled && matched == nil
         var items = [(value: 0, label: "Music"), (value: 1, label: "Movie"), (value: 2, label: "Theater")]
         if custom { items.append((value: 3, label: "Custom")) }
         return Segment("Room preset", selection: Binding(
             get: { matched ?? (custom ? 3 : -1) },
             set: { chosen in
-                if presets.indices.contains(chosen) { stageState.setStage(presets[chosen], editedFor: uid) }
+                if presets.indices.contains(chosen) {
+                    stageState.setStage(stageState.stage.taking(room: presets[chosen]), editedFor: uid)
+                }
             }), items: items, height: 32)
             .padding(.horizontal, Metric.margin)
             .padding(.top, 8)

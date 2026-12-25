@@ -86,6 +86,24 @@ package struct StageSettings: Codable, Equatable {
             && impulseMixValue == other.impulseMixValue
     }
 
+    package func taking(room preset: StageSettings) -> StageSettings {
+        var out = self
+        out.enabled = preset.enabled
+        out.width = preset.width
+        out.crossfeed = preset.crossfeed
+        out.dialogue = preset.dialogue
+        out.room = preset.room
+        out.distance = preset.distance
+        out.span = preset.span
+        out.center = preset.center
+        out.size = preset.size
+        return out
+    }
+
+    package func isRoom(_ preset: StageSettings) -> Bool {
+        audiblyEquals(taking(room: preset))
+    }
+
     package var doesAnything: Bool {
         var neutral = StageSettings()
         neutral.enabled = enabled
