@@ -155,6 +155,7 @@ struct HeaderFacts: Equatable {
                      codec: String? = nil, sampleRate: String? = nil, percent: Int? = nil, charging: Bool = false,
                      chargerConnected: Bool = false, onCall: Bool = false, stream: String = "") -> HeaderFacts {
         var facts = HeaderFacts()
+        facts.onCall = onCall
         guard linked else {
             facts.note = "Not connected"
             return facts
@@ -166,7 +167,6 @@ struct HeaderFacts: Equatable {
             facts.note = firmware.map { "Firmware \($0)" }
             return facts
         }
-        facts.onCall = onCall
         facts.stream = onCall ? "" : stream
         if let usbRate {
             facts.usbRate = "\(RateStatus.kHz(usbRate)) kHz"
