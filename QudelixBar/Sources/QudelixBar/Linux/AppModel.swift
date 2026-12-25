@@ -336,7 +336,8 @@ package final class AppModel {
 
     private func recordBattery(previous: QxStatusSnapshot?, current: QxStatusSnapshot?) {
         if let current, let percent = current.batteryPercent {
-            batteryLog.record(percent: percent, charging: current.charging, at: clock.now())
+            batteryLog.record(percent: percent, charging: current.charging,
+                              pluggedIn: current.chargerConnected, at: clock.now())
             if heartbeatTimer == nil { scheduleHeartbeat() }
         } else if previous != nil, current == nil {
             batteryLog.recordGap(at: clock.now())
@@ -350,7 +351,8 @@ package final class AppModel {
             guard let self else { return }
             self.heartbeatTimer = nil
             guard !self.stopped, let status = self.state.status, let percent = status.batteryPercent else { return }
-            self.batteryLog.record(percent: percent, charging: status.charging, at: self.clock.now())
+            self.batteryLog.record(percent: percent, charging: status.charging,
+                                   pluggedIn: status.chargerConnected, at: self.clock.now())
             self.batteryGraph.refresh()
             self.scheduleHeartbeat()
         }

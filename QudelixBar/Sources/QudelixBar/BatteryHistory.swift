@@ -4,8 +4,14 @@ struct BatterySample: Codable, Equatable {
     var time: Date
     var percent: Int?
     var charging: Bool
+    var pluggedIn: Bool?
 
     var isGap: Bool { percent == nil }
+    var onPower: Bool { charging || pluggedIn == true }
+
+    func samePower(as other: BatterySample) -> Bool {
+        charging == other.charging && onPower == other.onPower
+    }
 }
 
 struct BatteryHistory: Codable, Equatable {
@@ -19,6 +25,7 @@ struct BatteryHistory: Codable, Equatable {
     static let gapTolerance: TimeInterval = 5 * 60
     static let thinAge: TimeInterval = 24 * 3600
     static let thinStep: TimeInterval = 5 * 60
+    static let settleAfterUnplug: TimeInterval = 5 * 60
 
     var isEmpty: Bool { samples.isEmpty }
     var readingCount: Int { samples.filter { !$0.isGap }.count }
@@ -27,8 +34,10 @@ struct BatteryHistory: Codable, Equatable {
     @discardableResult
     mutating func record(percent: Int, charging: Bool, pluggedIn: Bool = false, at now: Date = Date()) -> Bool {
         let level = max(0, min(100, percent))
-        let healed = healShortGap(level: level, charging: charging, at: now)
-        if let last = samples.last, !last.isGap, last.charging == charging,
+        let reading = BatterySample(time: now, percent: level, charging: charging,
+                                    pluggedIn: pluggedIn ? true : nil)
+        let healed = healShortGap(reading)
+        if let last = samples.last, !last.isGap, last.samePower(as: reading),
            now >= last.time, now.timeIntervalSince(last.time) < Self.heartbeat {
             if last.percent == level { return healed }
             if returnsToPriorLevel(level, after: last) {
@@ -36,18 +45,20 @@ struct BatteryHistory: Codable, Equatable {
                 return true
             }
         }
-        samples.append(BatterySample(time: now, percent: level, charging: charging))
+        samples.append(reading)
         prune(now: now)
         return true
     }
 
-    private mutating func healShortGap(level: Int, charging: Bool, at now: Date) -> Bool {
-        guard samples.count >= 2, let gap = samples.last, gap.isGap,
+    private mutating func healShortGap(_ reading: BatterySample) -> Bool {
+        let now = reading.time
+        guard let level = reading.percent,
+              samples.count >= 2, let gap = samples.last, gap.isGap,
               now >= gap.time, now.timeIntervalSince(gap.time) < Self.gapTolerance else {
             return false
         }
         let before = samples[samples.count - 2]
-        guard let was = before.percent, before.charging == charging,
+        guard let was = before.percent, before.samePower(as: reading),
               abs(was - level) <= Self.flickerBand else { return false }
         samples.removeLast()
         return true
@@ -56,7 +67,7 @@ struct BatteryHistory: Codable, Equatable {
     private func returnsToPriorLevel(_ level: Int, after last: BatterySample) -> Bool {
         guard samples.count >= 2, let lastLevel = last.percent else { return false }
         let before = samples[samples.count - 2]
-        guard let was = before.percent, before.charging == last.charging,
+        guard let was = before.percent, before.samePower(as: last),
               was == level, abs(lastLevel - level) <= Self.flickerBand else { return false }
         return true
     }
@@ -89,7 +100,7 @@ struct BatteryHistory: Codable, Equatable {
         kept.reserveCapacity(end)
         for sample in samples[..<end] {
             if let last = kept.last, !sample.isGap, !last.isGap,
-               sample.charging == last.charging,
+               sample.samePower(as: last),
                sample.time.timeIntervalSince(last.time) < Self.thinStep {
                 continue
             }
@@ -112,7 +123,7 @@ struct BatteryHistory: Codable, Equatable {
                 start = gapIndex - 1
                 continue
             }
-            if previous.charging != last.charging { break }
+            if !previous.samePower(as: last) { break }
             start -= 1
         }
         return samples[start...]
@@ -122,7 +133,7 @@ struct BatteryHistory: Codable, Equatable {
         let gap = samples[index]
         let before = samples[index - 1]
         guard let was = before.percent, let now = next.percent,
-              before.charging == next.charging,
+              before.samePower(as: next),
               next.time >= gap.time,
               next.time.timeIntervalSince(gap.time) < Self.gapTolerance else { return false }
         return next.charging ? now >= was - Self.flickerBand : now <= was + Self.flickerBand
@@ -130,7 +141,7 @@ struct BatteryHistory: Codable, Equatable {
 
     var onBatterySince: Date? {
         let run = currentRun
-        guard let first = run.first, !first.charging else { return nil }
+        guard let first = run.first, !first.onPower else { return nil }
         return first.time
     }
 
@@ -139,14 +150,22 @@ struct BatteryHistory: Codable, Equatable {
         return first.time == samples.first?.time
     }
 
+    private var settledRun: ArraySlice<BatterySample> {
+        let run = currentRun
+        guard let first = run.first,
+              samples[..<run.startIndex].last(where: { !$0.isGap })?.onPower == true else { return run }
+        let settled = first.time.addingTimeInterval(Self.settleAfterUnplug)
+        return run.drop(while: { $0.time < settled })
+    }
+
     struct Drain: Equatable {
         var percentPerHour: Double
         var hoursLeft: Double?
     }
 
     func drain(now: Date = Date()) -> Drain? {
-        let run = currentRun
-        guard let first = run.first, let last = run.last, !last.charging else { return nil }
+        let run = settledRun
+        guard let first = run.first, let last = run.last, !last.onPower else { return nil }
         let span = last.time.timeIntervalSince(first.time)
         guard span >= Self.minimumDrainSpan else { return nil }
         let levels = Set(run.compactMap(\.percent))
@@ -408,9 +427,9 @@ final class BatteryLog: ObservableObject {
         return log
     }
 
-    func record(percent: Int, charging: Bool, at now: Date = Date()) {
+    func record(percent: Int, charging: Bool, pluggedIn: Bool = false, at now: Date = Date()) {
         var next = history
-        guard next.record(percent: percent, charging: charging, at: now) else { return }
+        guard next.record(percent: percent, charging: charging, pluggedIn: pluggedIn, at: now) else { return }
         history = next
         scheduleSave()
     }

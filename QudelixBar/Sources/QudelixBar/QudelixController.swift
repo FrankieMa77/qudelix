@@ -1086,7 +1086,7 @@ final class QudelixController: ObservableObject {
         if let bc = state.batteryCare, bc != batteryCare { batteryCare = bc }
         batteryAlerts.update(batteryPercent: batteryPercent, charging: charging,
                              deviceSaysLow: batteryLow ?? false)
-        if let b = batteryPercent { batteryLog.record(percent: b, charging: charging) }
+        if let b = batteryPercent { batteryLog.record(percent: b, charging: charging, pluggedIn: chargerConnected) }
         if let sr = state.sampleRateLabel, sr != sampleRate { sampleRate = sr }
         if let src = state.inputSourceLabel, src != inputSource { inputSource = src }
         if let call = state.activeCall, call != activeCall { activeCall = call }
