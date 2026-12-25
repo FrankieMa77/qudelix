@@ -313,6 +313,7 @@ final class EqAutomation: ObservableObject {
 
     private func settleWants() {
         if !wantsFollow {
+            forgetSlotLoad()
             if base != nil { disengage() }
             paused = false
         }
@@ -441,8 +442,13 @@ final class EqAutomation: ObservableObject {
         }
     }
 
-    private func adoptLive() {
+    private func forgetSlotLoad() {
         slotLoad = nil
+        awaitingReadback = false
+    }
+
+    private func adoptLive() {
+        forgetSlotLoad()
         guard base != nil, !suspended else { return }
         rebase(controller.bands, controller.preGain)
         publishState()
@@ -462,6 +468,7 @@ final class EqAutomation: ObservableObject {
     private func awaitSlot(fromDevice: Bool) {
         var pending = SlotLoad(fromDevice: fromDevice, base: nil,
                                followed: slotLoad?.followed ?? [])
+        if let earlier = slotLoad, !earlier.fromDevice { pending.fromDevice = false }
         pending.base = slotLoad?.base
         if hasWritten, let base, let lastWritten {
             pending.base = Written(bands: base, preGain: baseGain, at: lastWritten.at)
@@ -606,6 +613,7 @@ final class EqAutomation: ObservableObject {
     private func followTick() {
         guard wantsFollow else {
             setWaiting(nil)
+            forgetSlotLoad()
             if base != nil { disengage() }
             if paused { paused = false }
             return
