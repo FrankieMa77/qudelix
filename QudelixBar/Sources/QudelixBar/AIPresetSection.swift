@@ -65,7 +65,6 @@ struct AIPresetSection: View {
                 }
                 .frame(width: Metric.content)
                 .padding(.bottom, Metric.gap)
-                .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.never)
         }

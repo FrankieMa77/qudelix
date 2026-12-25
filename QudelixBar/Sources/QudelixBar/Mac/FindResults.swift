@@ -37,8 +37,6 @@ struct FindResults: View {
     let query: String
     let pick: (CorrectionCandidate) -> Void
 
-    private static let inset: CGFloat = 8
-
     var body: some View {
         if query.trimmingCharacters(in: .whitespaces).isEmpty {
             note(Text("\(total) \(noun) available. Start typing to search."))
@@ -52,12 +50,10 @@ struct FindResults: View {
                     }
                     if results.count > AutoEqIndex.displayLimit {
                         note(Text("+\(results.count - AutoEqIndex.displayLimit) more — keep typing to narrow it down"))
-                            .padding(.horizontal, Self.inset)
                             .padding(.top, 8)
                     }
                 }
             }
-            .padding(.horizontal, -Self.inset)
         }
     }
 
@@ -83,10 +79,9 @@ struct FindResults: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Self.inset)
             .frame(height: 44)
             .overlay(alignment: .bottom) {
-                Rectangle().fill(Tone.rule).frame(height: 1).padding(.horizontal, Self.inset)
+                Rectangle().fill(Tone.rule).frame(height: 1)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: candidate.title))

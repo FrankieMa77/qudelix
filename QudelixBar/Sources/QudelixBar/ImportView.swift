@@ -44,9 +44,8 @@ struct ImportView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             files(editable: editable)
         }
-        .frame(width: Metric.content)
-        .frame(idealHeight: Self.idealHeight, maxHeight: Self.height)
-        .frame(maxWidth: .infinity)
+        .padding(.bottom, Metric.gap)
+        .frame(width: Metric.content, height: Self.height)
         .onAppear {
             #if DEBUG
             if let seed = controller.previewAutoEq {
@@ -75,7 +74,6 @@ struct ImportView: View {
     }
 
     private static let height: CGFloat = 460
-    private static let idealHeight: CGFloat = 448
 
     private var source: Binding<FindForm.Mode> {
         Binding(get: { find.mode }, set: {
