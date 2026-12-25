@@ -169,6 +169,7 @@ final class QudelixController: ObservableObject {
     private func transportSend(_ cmd: QxCmd, _ data: [UInt8] = []) {
         #if DEBUG
         trace("\(cmd)")
+        debugWire?(cmd, data)
         #endif
         switch link {
         case .usb: hid.send(cmd, data)
@@ -180,6 +181,7 @@ final class QudelixController: ObservableObject {
     private func transportSendCoalesced(_ cmd: QxCmd, _ data: [UInt8], key: String) {
         #if DEBUG
         trace("coalesced:\(cmd)")
+        debugWire?(cmd, data)
         #endif
         switch link {
         case .usb: hid.sendCoalesced(cmd, data, key: key)
@@ -212,6 +214,7 @@ final class QudelixController: ObservableObject {
 
     #if DEBUG
     private(set) var sendTrace: [String] = []
+    var debugWire: ((QxCmd, [UInt8]) -> Void)?
     private static let sendTraceDepth = 64
     private func trace(_ entry: String) {
         sendTrace.append(entry)
