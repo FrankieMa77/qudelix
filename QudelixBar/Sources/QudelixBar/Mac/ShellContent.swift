@@ -12,13 +12,13 @@ extension QudelixController {
         return isLinked
     }
 
-    func canStepEdit(redo: Bool, following: Bool) -> Bool {
-        (redo ? canRedo : canUndo) && eqControlsEnabled && !following
+    func canStepEdit(redo: Bool) -> Bool {
+        (redo ? canRedo : canUndo) && eqControlsEnabled
     }
 
     @discardableResult
-    func stepEdit(redo: Bool, following: Bool) -> Bool {
-        guard canStepEdit(redo: redo, following: following) else { return false }
+    func stepEdit(redo: Bool) -> Bool {
+        guard canStepEdit(redo: redo) else { return false }
         if redo {
             redoEqEdit()
         } else {

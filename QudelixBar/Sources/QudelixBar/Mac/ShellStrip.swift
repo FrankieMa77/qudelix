@@ -21,8 +21,8 @@ struct ShellStrip: View {
                 line(content, writable: writable, following: following).frame(height: 18)
             }
             Spacer(minLength: 0)
-            step(redo: false, enabled: controller.canUndo && writable && !following)
-            step(redo: true, enabled: controller.canRedo && writable && !following)
+            step(redo: false, enabled: controller.canUndo && writable)
+            step(redo: true, enabled: controller.canRedo && writable)
         }
         .padding(.horizontal, Metric.margin)
         .frame(width: Metric.width, height: Metric.strip)
@@ -130,7 +130,7 @@ struct ShellStrip: View {
         let label = redo ? controller.redoLabel : controller.undoLabel
         let name = label.map { "\(word) \($0)" } ?? word
         return BlockButton(word, spoken: name) {
-            controller.stepEdit(redo: redo, following: automation.following)
+            controller.stepEdit(redo: redo)
         }
         .fixedSize()
         .disabled(!enabled)

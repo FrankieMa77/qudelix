@@ -390,7 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let key = PopoverKeys.key(event.charactersIgnoringModifiers ?? "", code: event.keyCode)
         guard let action = PopoverKeys.action(isDown: true, key: key, modifiers: event.modifierFlags,
                                               isTyping: window.firstResponder is NSText) else { return false }
-        return w.controller.stepEdit(redo: action == .redo, following: w.automation.following)
+        return w.controller.stepEdit(redo: action == .redo)
     }
 
     private func removeKeyMonitor() {

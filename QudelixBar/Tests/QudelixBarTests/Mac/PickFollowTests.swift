@@ -44,7 +44,7 @@ final class PickFollowTests: XCTestCase {
 
     @discardableResult
     private func step(_ c: QudelixController, _ a: EqAutomation, redo: Bool = false) -> Bool {
-        c.stepEdit(redo: redo, following: a.following)
+        c.stepEdit(redo: redo)
     }
 
     private func context() -> EqAutomation.Context {
