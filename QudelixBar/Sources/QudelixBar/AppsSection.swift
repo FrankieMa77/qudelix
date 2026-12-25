@@ -171,7 +171,7 @@ struct AppsSection: View {
                         }
                     }
                 }
-                .frame(width: 170)
+                .frame(width: 210)
                 .disabled(!entry.assigned && apps.isFull)
                 .help("This curve runs on the Mac and has its own band count, so a "
                       + "preset saved for either of the device\u{2019}s EQ banks can be "
