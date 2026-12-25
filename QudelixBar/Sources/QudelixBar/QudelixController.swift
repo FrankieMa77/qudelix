@@ -623,12 +623,15 @@ final class QudelixController: ObservableObject {
             have.gain = ReferenceFollower.quantized(have.gain)
             if want != have { changed.append((i, want)) }
         }
-        inPreGainOrder(wantPre) {
+        let preFirst = wantPre < self.preGain
+        if preFirst {
             setPreGain(wantPre, persistToFlash: persistToFlash, recordUndo: recordUndo)
-        } bands: {
-            for (i, want) in changed {
-                updateBand(i, want, persistToFlash: persistToFlash, recordUndo: recordUndo)
-            }
+        }
+        for (i, want) in changed {
+            updateBand(i, want, persistToFlash: persistToFlash, recordUndo: recordUndo)
+        }
+        if !preFirst {
+            setPreGain(wantPre, persistToFlash: persistToFlash, recordUndo: recordUndo)
         }
         return changed.count
     }
