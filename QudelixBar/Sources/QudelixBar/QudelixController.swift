@@ -178,6 +178,7 @@ final class QudelixController: ObservableObject {
         trace("\(cmd)")
         debugWire?(cmd, data)
         #endif
+        if cmd == .reqEqPreset { noteCurveAsked() }
         switch link {
         case .usb: hid.send(cmd, data)
         case .bluetooth: ble.send(cmd, data)
@@ -195,6 +196,27 @@ final class QudelixController: ObservableObject {
         case .bluetooth: ble.sendCoalesced(cmd, data, key: key)
         case .none: DebugLog.shared.log("coalesced send dropped (no link): \(cmd)")
         }
+    }
+
+    private var editSerial = 0
+    private var askedCurves: [(serial: Int, at: Date)] = []
+    private static let curveAnswerWait: TimeInterval = 3
+
+    private func forgetStaleRequests() {
+        let cutoff = Date().addingTimeInterval(-Self.curveAnswerWait)
+        askedCurves.removeAll { $0.at < cutoff }
+    }
+
+    private func noteCurveAsked() {
+        forgetStaleRequests()
+        askedCurves.append((editSerial, Date()))
+    }
+
+    private func answersBeforeTheLastEdit() -> Bool {
+        forgetStaleRequests()
+        guard !askedCurves.isEmpty, askedCurves.removeFirst().serial < editSerial else { return false }
+        if askedCurves.isEmpty { transportSend(.reqEqPreset, [eqGroup.requestMask]) }
+        return true
     }
 
     func flushPendingEqSends() {
@@ -869,6 +891,7 @@ final class QudelixController: ObservableObject {
         eqGroup = .user
         assembler.group = .user
         assembler.reset()
+        askedCurves = []
         lastGroupSwitch = .distantPast
         bands = QxEq.defaultFreqs.map { QxEqBandValue(filter: .peak, freq: $0, gain: 0, q: 1.0) }
         preGain = 0
@@ -971,8 +994,10 @@ final class QudelixController: ObservableObject {
             applyState()
         case .rspEqPreset, .rspEqPresetL, .rspEqPresetH:
             if assembler.ingest(data) {
-                applyPreset(QxUserEqPreset.decode(assembler.buffer, group: eqGroup))
+                let preset = QxUserEqPreset.decode(assembler.buffer, group: eqGroup)
+                let raw = assembler.buffer
                 assembler.reset()
+                if !answersBeforeTheLastEdit() { applyPreset(preset, raw: raw) }
             }
         case .rspEqPresetName:
             parsePresetName(data)
@@ -1160,14 +1185,14 @@ final class QudelixController: ObservableObject {
         }
     }
 
-    func applyPreset(_ p: QxUserEqPreset) {
+    func applyPreset(_ p: QxUserEqPreset, raw: [UInt8] = []) {
         guard p.bands.count == bandCount else { return }
         guard p.looksPlausible else {
             DebugLog.shared.log("preset decode implausible for group \(eqGroup) — ignoring")
             if restoreIfNeeded(readBackUnreadable: true) { presetRead = true }
             if Date().timeIntervalSince(lastImplausibleDump) > 10 {
                 lastImplausibleDump = Date()
-                let hex = assembler.buffer.map { String(format: "%02X", $0) }.joined(separator: " ")
+                let hex = raw.map { String(format: "%02X", $0) }.joined(separator: " ")
                 DebugLog.shared.log("raw preset buffer: \(hex)")
                 let decoded = p.bands.map { String(format: "f%d g%.1f q%.2f %d",
                                                    $0.freq, $0.gain, $0.q, $0.filter.rawValue) }
@@ -1406,6 +1431,7 @@ final class QudelixController: ObservableObject {
         mutedBands = [:]
         presetRead = false
         onBaseEvent?(.group)
+        askedCurves = []
         transportSend(.reqEqPreset, [group.requestMask])
         transportSend(.reqDevConfig, [0xC0])
     }
@@ -1562,6 +1588,7 @@ final class QudelixController: ObservableObject {
         guard canWriteEq, !refuseDuringSession(),
               (0..<Self.presetCount).contains(index) else { return false }
         if !automatic { onUserPick?() }
+        editSerial += 1
         let followed = baseProvider?()
         if let base = followed {
             writeFollowed(bands: base.bands, preGain: base.preGain)
@@ -1689,7 +1716,12 @@ final class QudelixController: ObservableObject {
         guard canWriteEq, db.isFinite else { return }
         let clamped = EQHeadroom.clamp(db)
         guard force || clamped != preGain else { return }
-        if recordUndo { checkpoint("pre-gain") } else { wroteOnOurOwn = true }
+        if recordUndo {
+            editSerial += 1
+            checkpoint("pre-gain")
+        } else {
+            wroteOnOurOwn = true
+        }
         preGain = clamped
         sendPreGain(Int((clamped * QxScale.gain).rounded()))
         eqEdited(persistToFlash: persistToFlash)
@@ -1730,7 +1762,12 @@ final class QudelixController: ObservableObject {
         v.q = v.q.isFinite ? max(0.1, min(10, v.q)) : 1.0
         guard force || v != bands[index] else { return }
         guard let payload = QxPacket.bandParamPayload(group: eqGroup, band: index, v) else { return }
-        if recordUndo { checkpoint("band \(index + 1)") } else { wroteOnOurOwn = true }
+        if recordUndo {
+            editSerial += 1
+            checkpoint("band \(index + 1)")
+        } else {
+            wroteOnOurOwn = true
+        }
         bands[index] = v
         if v.filter != .bypass, mutedBands[index] != nil { mutedBands[index] = nil }
 
