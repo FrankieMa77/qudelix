@@ -376,7 +376,8 @@ package enum TunePresentation {
         screen.rows = tones.suggestion.map { point in
             TuneRow(title: shortHertz(point.hz),
                     detail: point.measured ? DisplayFormat.decibels(point.deviation, decimals: 0) : "",
-                    value: point.measured ? "EQ " + DisplayFormat.signed(point.gain) : "no reading",
+                    value: point.measured
+                        ? ToneTestMath.newGainHeading + " " + DisplayFormat.signed(point.gain) : "no reading",
                     fraction: 0, muted: !point.measured, hasBar: false)
         }
         screen.rowsTitle = "Compared with typical hearing"
@@ -422,6 +423,7 @@ package enum TunePresentation {
         case .usable:
             screen.headline = "Compared with typical hearing"
             screen.rowsTitle = nil
+            screen.footnotes = [ToneTestMath.replacesNote]
         }
         if tones.falseAlarmsElevated {
             screen.cautions.append(

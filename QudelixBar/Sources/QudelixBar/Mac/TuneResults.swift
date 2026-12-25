@@ -237,6 +237,9 @@ extension TuneView {
                     + "measurement.")
             }
             TuneText(catchSummary, face: Face.note)
+            if tones.verdict == .usable {
+                TuneText(ToneTestMath.replacesNote)
+            }
         } actions: {
             if tones.verdict == .usable {
                 HStack(spacing: 8) {
@@ -304,7 +307,8 @@ extension TuneView {
                 Text(verbatim: "Your hearing".uppercased()).accessibilityLabel(Text(verbatim: "Your hearing"))
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 if changes {
-                    Text(verbatim: "EQ change".uppercased()).accessibilityLabel(Text(verbatim: "EQ change"))
+                    Text(verbatim: ToneTestMath.newGainHeading.uppercased())
+                        .accessibilityLabel(Text(verbatim: ToneTestMath.newGainHeading))
                         .frame(width: 62, alignment: .trailing)
                 }
             }
@@ -391,7 +395,7 @@ struct TuneToneRow: View {
         let reading = Num.hz(Double(hz))
         let short = reading.number + (reading.unit == "kHz" ? "K" : "")
         let difference = measured ? Num.signed(deviation, 0) + " dB" : "–"
-        let equalizer = measured ? "EQ " + Num.signed(gain) : ""
+        let equalizer = measured ? "new gain " + Num.signed(gain) : ""
         return HStack(spacing: 10) {
             Text(verbatim: short).font(Face.data).foregroundStyle(Tone.secondary).frame(width: 40, alignment: .leading)
             if measured {
