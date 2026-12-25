@@ -316,6 +316,8 @@ final class QudelixController: ObservableObject {
 
     func beginUndoStep(_ label: String) { checkpoint(label, discrete: true) }
 
+    func holdUndoStep(_ held: Bool) {}
+
     private func noteUserEdit() {
         guard !byEarSessionActive else { return }
         slotEdited = true

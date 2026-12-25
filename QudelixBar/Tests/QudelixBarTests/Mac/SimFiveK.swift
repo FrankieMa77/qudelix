@@ -39,8 +39,8 @@ final class SimFiveK {
 
     var controller: QudelixController { rig.controller }
 
-    init(live: SimCurve, slots: [Int: SimCurve], current: Int = 255) {
-        rig = DeviceRig()
+    init(live: SimCurve, slots: [Int: SimCurve], current: Int = 255, seed: EqSnapshotStore? = nil) {
+        rig = DeviceRig(seed: seed)
         self.live = live
         self.slots = slots
         self.current = current
@@ -59,6 +59,16 @@ final class SimFiveK {
     func connect() async {
         await rig.connect(bands: live.bands, preGain: live.preGain, slot: current)
         outbox.removeAll()
+    }
+
+    func plugIn() async {
+        await rig.attachUSB()
+        rig.controller.debugIngest(Wire.initData())
+        rig.controller.debugIngest(Wire.deviceConfig(eqMode: 0, group: group.rawValue, slot: current))
+    }
+
+    func answerFirstCurveRequest() {
+        rig.ingest(Wire.presetPackets(group: group, bands: live.bands, preGain: live.preGain))
     }
 
     func deliver() {

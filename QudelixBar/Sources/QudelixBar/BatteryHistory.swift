@@ -25,7 +25,7 @@ struct BatteryHistory: Codable, Equatable {
     var firstReading: Date? { samples.first(where: { !$0.isGap })?.time }
 
     @discardableResult
-    mutating func record(percent: Int, charging: Bool, at now: Date = Date()) -> Bool {
+    mutating func record(percent: Int, charging: Bool, pluggedIn: Bool = false, at now: Date = Date()) -> Bool {
         let level = max(0, min(100, percent))
         let healed = healShortGap(level: level, charging: charging, at: now)
         if let last = samples.last, !last.isGap, last.charging == charging,
