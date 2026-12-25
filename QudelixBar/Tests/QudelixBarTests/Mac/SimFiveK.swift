@@ -26,6 +26,7 @@ final class SimFiveK {
     var reportsOnlyTransition = false
     var holdReadbacks = false
     var answersConfig = true
+    var marksSavedSlot = false
 
     private(set) var live: SimCurve
     private(set) var slots: [Int: SimCurve]
@@ -144,6 +145,10 @@ final class SimFiveK {
             load(Int(data[0]))
         case .saveEqPreset:
             slots[Int(data[0])] = live
+            if marksSavedSlot {
+                current = Int(data[0])
+                report(Int(group.rawValue), current)
+            }
         case .reqEqPreset:
             readback(live)
         case .reqDevConfig:

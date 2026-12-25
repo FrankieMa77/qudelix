@@ -108,6 +108,7 @@ final class QudelixController: ObservableObject {
     private var sessionBase: (bands: [QxEqBandValue], preGain: Double,
                               enabled: Bool, muted: [Int: QxFilter])?
     private var saveWasPending = false
+    private var curveCameFromDevice = false
 
     func setByEarSessionActive(_ active: Bool) {
         if active { beginEqSession() } else { endEqSession() }
@@ -120,6 +121,7 @@ final class QudelixController: ObservableObject {
         saveAllWork = nil
         let live = baseProvider?()
         sessionBase = (live?.bands ?? bands, live?.preGain ?? preGain, eqEnabled, mutedBands)
+        curveCameFromDevice = false
         byEarSessionActive = true
         flushPendingEqSends()
         onSessionBegin?()
@@ -128,7 +130,7 @@ final class QudelixController: ObservableObject {
     func endEqSession(observe: Bool = true) {
         let wasActive = byEarSessionActive
         byEarSessionActive = false
-        if wasActive, let before = sessionBase,
+        if wasActive, !curveCameFromDevice, let before = sessionBase,
            !Self.sameQuantized(bands, before.bands) || abs(preGain - before.preGain) > 0.05 {
             noteUserEdit()
         }
@@ -403,10 +405,13 @@ final class QudelixController: ObservableObject {
         if eqEnabled != entry.enabled {
             setEqEnabled(entry.enabled, persistToFlash: false)
         }
-        setPreGain(entry.preGain, persistToFlash: false)
-        for (i, band) in entry.bands.enumerated() where i < bandCount {
-            guard bands.indices.contains(i), bands[i] != band else { continue }
-            updateBand(i, band, persistToFlash: false)
+        inPreGainOrder(entry.preGain) {
+            setPreGain(entry.preGain, persistToFlash: false)
+        } bands: {
+            for (i, band) in entry.bands.enumerated() where i < bandCount {
+                guard bands.indices.contains(i), bands[i] != band else { continue }
+                updateBand(i, band, persistToFlash: false)
+            }
         }
         mutedBands = entry.mutedBands
         requestSave()
@@ -596,6 +601,15 @@ final class QudelixController: ObservableObject {
         ReferenceFollower.sameQuantized(a, b)
     }
 
+    private func inPreGainOrder(_ wanted: Double, setting set: () -> Void, bands write: () -> Void) {
+        let target = EQHeadroom.clamp(wanted)
+        let lowers = target < preGain
+        if target != preGain { flushPendingEqSends() }
+        if lowers { set() }
+        write()
+        if !lowers { set() }
+    }
+
     @discardableResult
     func writeFollowed(bands target: [QxEqBandValue], preGain: Double,
                        persistToFlash: Bool = false, recordUndo: Bool = false) -> Int {
@@ -609,15 +623,12 @@ final class QudelixController: ObservableObject {
             have.gain = ReferenceFollower.quantized(have.gain)
             if want != have { changed.append((i, want)) }
         }
-        let preFirst = wantPre < self.preGain
-        if preFirst {
+        inPreGainOrder(wantPre) {
             setPreGain(wantPre, persistToFlash: persistToFlash, recordUndo: recordUndo)
-        }
-        for (i, want) in changed {
-            updateBand(i, want, persistToFlash: persistToFlash, recordUndo: recordUndo)
-        }
-        if !preFirst {
-            setPreGain(wantPre, persistToFlash: persistToFlash, recordUndo: recordUndo)
+        } bands: {
+            for (i, want) in changed {
+                updateBand(i, want, persistToFlash: persistToFlash, recordUndo: recordUndo)
+            }
         }
         return changed.count
     }
@@ -715,9 +726,12 @@ final class QudelixController: ObservableObject {
         suppressUndo = true
         defer { suppressUndo = false }
         transportSend(.setEqType, [eqGroup.rawValue, 1])
-        setPreGain(snap.preGain, persistToFlash: false, force: readBackUnreadable)
-        for (i, band) in snap.bands.enumerated() {
-            updateBand(i, band, persistToFlash: false, force: readBackUnreadable)
+        inPreGainOrder(snap.preGain) {
+            setPreGain(snap.preGain, persistToFlash: false, force: readBackUnreadable)
+        } bands: {
+            for (i, band) in snap.bands.enumerated() {
+                updateBand(i, band, persistToFlash: false, force: readBackUnreadable)
+            }
         }
         if eqEnabled != snap.enabled { setEqEnabled(snap.enabled, persistToFlash: false) }
         sourceSlot = snap.activePreset
@@ -1212,6 +1226,7 @@ final class QudelixController: ObservableObject {
             return
         }
         let readBackPreGain = EQHeadroom.clamp(p.preGain)
+        let preGainBefore = preGain
         if preGain != readBackPreGain { preGain = readBackPreGain }
         if abs(p.preGain - p.preGainCh1) > 0.06, canWriteEq, !preGainRepaired {
             preGainRepaired = true
@@ -1227,6 +1242,10 @@ final class QudelixController: ObservableObject {
             v.gain = v.gain.isFinite ? max(-12, min(12, v.gain)) : 0
             v.q = v.q.isFinite ? max(0.1, min(10, v.q)) : 1.0
             return v
+        }
+        if byEarSessionActive, presetRead,
+           !Self.sameQuantized(bands, readBackBands) || abs(preGainBefore - readBackPreGain) > 0.05 {
+            curveCameFromDevice = true
         }
         if bands != readBackBands { bands = readBackBands }
         let surviving = mutedBands.filter { index, _ in
@@ -1284,11 +1303,16 @@ final class QudelixController: ObservableObject {
         slotEdited = false
         wroteOnOurOwn = false
         deviceSlotCustom = false
-        if alreadyReported { onUserPick?() }
+        if alreadyReported { deviceChangedTheCurve() }
         if alreadyReported, presetRead {
             refreshPresetFromDevice()
             onBaseEvent?(.deviceSlot)
         }
+    }
+
+    private func deviceChangedTheCurve() {
+        if byEarSessionActive { curveCameFromDevice = true }
+        onUserPick?()
     }
 
     private func takeForeignSlot(_ idx: Int, alreadyReported: Bool) {
@@ -1299,7 +1323,7 @@ final class QudelixController: ObservableObject {
         slotEdited = false
         wroteOnOurOwn = false
         deviceSlotCustom = false
-        if alreadyReported { onUserPick?() }
+        if alreadyReported { deviceChangedTheCurve() }
         if alreadyReported, presetRead {
             refreshPresetFromDevice()
             onBaseEvent?(.deviceSlot)
@@ -1640,12 +1664,15 @@ final class QudelixController: ObservableObject {
         suppressUndo = true
         defer { suppressUndo = false }
         forgetSource()
-        setPreGain(0)
-        for i in 0..<bandCount where bands.indices.contains(i) {
-            var b = bands[i]
-            guard b.gain != 0 else { continue }
-            b.gain = 0
-            updateBand(i, b)
+        inPreGainOrder(0) {
+            setPreGain(0)
+        } bands: {
+            for i in 0..<bandCount where bands.indices.contains(i) {
+                var b = bands[i]
+                guard b.gain != 0 else { continue }
+                b.gain = 0
+                updateBand(i, b)
+            }
         }
         lastImportSummary = "Band gains zeroed"
         onBaseEvent?(.cleared)
@@ -1658,10 +1685,13 @@ final class QudelixController: ObservableObject {
         suppressUndo = true
         defer { suppressUndo = false }
         forgetSource()
-        setPreGain(0)
         let defaults = eqGroup.defaultFreqs
-        for i in 0..<bandCount where defaults.indices.contains(i) {
-            updateBand(i, QxEqBandValue(filter: .peak, freq: defaults[i], gain: 0, q: 1.0))
+        inPreGainOrder(0) {
+            setPreGain(0)
+        } bands: {
+            for i in 0..<bandCount where defaults.indices.contains(i) {
+                updateBand(i, QxEqBandValue(filter: .peak, freq: defaults[i], gain: 0, q: 1.0))
+            }
         }
         lastImportSummary = "Band layout reset"
         onBaseEvent?(.cleared)
@@ -1840,20 +1870,22 @@ final class QudelixController: ObservableObject {
         if !eqEnabled { setEqEnabled(true) }
         transportSend(.setEqType, [eqGroup.rawValue, 1])
         let preamp = max(-12, min(12, fitted.preamp))
-        setPreGain(preamp)
-
-        for i in 0..<bandCount {
-            guard bands.indices.contains(i) else { break }
-            if i < fitted.bands.count {
-                var b = fitted.bands[i]
-                b.gain = max(-12, min(12, b.gain))
-                b.q = max(0.1, min(10, b.q))
-                b.freq = max(20, min(20000, b.freq))
-                updateBand(i, b)
-            } else {
-                var b = bands[i]
-                b.filter = .bypass
-                updateBand(i, b)
+        inPreGainOrder(preamp) {
+            setPreGain(preamp)
+        } bands: {
+            for i in 0..<bandCount {
+                guard bands.indices.contains(i) else { break }
+                if i < fitted.bands.count {
+                    var b = fitted.bands[i]
+                    b.gain = max(-12, min(12, b.gain))
+                    b.q = max(0.1, min(10, b.q))
+                    b.freq = max(20, min(20000, b.freq))
+                    updateBand(i, b)
+                } else {
+                    var b = bands[i]
+                    b.filter = .bypass
+                    updateBand(i, b)
+                }
             }
         }
         let applied = fitted.bands.count

@@ -95,6 +95,7 @@ final class DeviceControllerFixTests: XCTestCase {
 
     func testAProfileIsStillAppliedOnceTheSlotIsSaved() async {
         let (sim, rules, link) = await offered()
+        sim.marksSavedSlot = true
         sim.controller.savePreset(5)
         await settle(sim)
         XCTAssertEqual(sim.controller.activePreset, 5, "saving is no reason to switch after all")
@@ -326,6 +327,129 @@ final class DeviceControllerFixTests: XCTestCase {
         c.holdUndoStep(false)
         c.undoEqEdit()
         XCTAssertEqual(c.bands[3].gain, 2)
+    }
+
+    private func writes(_ c: QudelixController, _ act: () -> Void) -> [QxCmd] {
+        var log: [QxCmd] = []
+        c.debugWire = { cmd, _ in if cmd == .setEqPreGain || cmd == .setEqBandParam { log.append(cmd) } }
+        act()
+        c.debugWire = nil
+        return log
+    }
+
+    private func assertPreGainFirst(_ log: [QxCmd], _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(log.first, .setEqPreGain, what, file: file, line: line)
+        XCTAssertEqual(log.last, .setEqBandParam, what, file: file, line: line)
+    }
+
+    private func assertPreGainLast(_ log: [QxCmd], _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(log.first, .setEqBandParam, what, file: file, line: line)
+        XCTAssertEqual(log.last, .setEqPreGain, what, file: file, line: line)
+    }
+
+    private func imported(_ c: QudelixController, gain: Double, preGain: Double) {
+        var out = ParametricEQFile()
+        out.preamp = preGain
+        out.bands = DeviceRig.curve(gain: gain)
+        c.apply(out, named: "file")
+    }
+
+    func testApplyUndoAndRedoNeverRaiseThePreGainEarly() async {
+        let rig = DeviceRig()
+        await rig.connect()
+        let c = rig.controller
+        assertPreGainFirst(writes(c) { imported(c, gain: 6, preGain: -6) }, "apply lowering")
+        assertPreGainLast(writes(c) { c.undoEqEdit() }, "undo raising")
+        assertPreGainFirst(writes(c) { c.redoEqEdit() }, "redo lowering")
+        assertPreGainLast(writes(c) { imported(c, gain: 1, preGain: -1) }, "apply raising")
+        assertPreGainFirst(writes(c) { c.undoEqEdit() }, "undo lowering")
+        assertPreGainLast(writes(c) { c.redoEqEdit() }, "redo raising")
+    }
+
+    func testFlattenAndResetRaiseThePreGainAfterTheBands() async {
+        let rig = DeviceRig()
+        await rig.connect(bands: DeviceRig.curve(gain: 6), preGain: -6)
+        assertPreGainLast(writes(rig.controller) { rig.controller.flatten() }, "flatten")
+        let other = DeviceRig()
+        await other.connect(bands: DeviceRig.curve(gain: 6), preGain: -6)
+        assertPreGainLast(writes(other.controller) { other.controller.resetBandLayout() }, "reset layout")
+    }
+
+    private func restoreOrder(saved: Double, device: Double) async -> [QxCmd] {
+        let rig = DeviceRig(seed: DeviceRig.snapshot("usb:Qudelix-5K", bands: DeviceRig.curve(gain: 2),
+                                                     preGain: saved))
+        var log: [QxCmd] = []
+        rig.controller.debugWire = { cmd, _ in
+            if cmd == .setEqPreGain || cmd == .setEqBandParam { log.append(cmd) }
+        }
+        await rig.connect(bands: DeviceRig.curve(gain: 5), preGain: device)
+        return log
+    }
+
+    func testARestoreNeverRaisesThePreGainEarly() async {
+        assertPreGainLast(await restoreOrder(saved: -1, device: -6), "restore raising")
+        assertPreGainFirst(await restoreOrder(saved: -6, device: -1), "restore lowering")
+    }
+
+    func testTheBaseGoesBackBeforeALoadWithoutRaisingThePreGainEarly() async {
+        let rig = DeviceRig()
+        await rig.connect(bands: DeviceRig.curve(gain: 6), preGain: -6)
+        let c = rig.controller
+        c.baseProvider = { (DeviceRig.curve(gain: 0), 0) }
+        assertPreGainLast(writes(c) { c.loadPreset(1) }, "base before a load")
+    }
+
+    private func marked() async -> SimFiveK {
+        let sim = SimFiveK(live: mine, slots: [2: slotA, 4: slotB], current: 2)
+        await sim.connect()
+        await settle(sim)
+        XCTAssertEqual(sim.controller.activePreset, 2)
+        return sim
+    }
+
+    private func sessionWrite(_ c: QudelixController, gain: Double) {
+        var band = c.bands[5]
+        band.gain = gain
+        c.updateBand(5, band, persistToFlash: false, recordUndo: false)
+    }
+
+    private func ownWriteAndItsReport(_ sim: SimFiveK) async {
+        sessionWrite(sim.controller, gain: 2.5)
+        await settle(sim)
+    }
+
+    func testASlotChangedOnTheDeviceDuringASessionIsNotAUserEdit() async {
+        let sim = await marked()
+        sim.controller.beginEqSession()
+        sessionWrite(sim.controller, gain: 4)
+        await settle(sim)
+        sim.pressSlot(4)
+        sim.controller.endEqSession()
+        await ownWriteAndItsReport(sim)
+        XCTAssertEqual(sim.controller.activePreset, 4)
+    }
+
+    func testAnotherCurveReadBackDuringASessionIsNotAUserEdit() async {
+        let sim = await marked()
+        sim.controller.beginEqSession()
+        sim.rig.ingest(Wire.presetPackets(group: .user, bands: slotB.bands, preGain: slotB.preGain))
+        sim.controller.endEqSession()
+        await ownWriteAndItsReport(sim)
+        XCTAssertEqual(sim.controller.activePreset, 2)
+    }
+
+    func testAResultKeptByASessionStillCountsAsAnEdit() async {
+        let sim = await marked()
+        sim.controller.beginEqSession()
+        sim.rig.ingest(Wire.presetPackets(group: .user, bands: slotB.bands, preGain: slotB.preGain))
+        sim.controller.endEqSession()
+        sim.controller.beginEqSession()
+        sessionWrite(sim.controller, gain: 4)
+        sim.rig.ingest(Wire.presetPackets(group: .user, bands: sim.controller.bands,
+                                          preGain: sim.controller.preGain))
+        sim.controller.endEqSession()
+        await ownWriteAndItsReport(sim)
+        XCTAssertNil(sim.controller.activePreset)
     }
 
     private let start = Date(timeIntervalSince1970: 1_790_000_000)
