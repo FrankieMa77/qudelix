@@ -4,25 +4,68 @@ import SwiftUI
 import XCTest
 @testable import QudelixBar
 
-enum PaneProbe {
-    static func foldedDefaults(suite: String) -> UserDefaults {
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defaults.set(false, forKey: PresetSectionStorage.slotsOpen)
-        defaults.set(false, forKey: PresetSectionStorage.libraryOpen)
-        return defaults
+@MainActor
+private struct PaneProbe {
+    let controller = QudelixController()
+    let library = PresetLibrary()
+    let apps = AppAssignments()
+    let profiles = ProfileRules()
+    let find: FindForm
+    let ai = AIForm()
+    let slots = SlotForm()
+    let libraryForm = LibraryForm()
+    let index = AutoEqIndex(fetcher: { _, _ in throw URLError(.notConnectedToInternet) })
+    let optimizer = AutoEqService()
+    let studio: AIPresetStudio
+    private let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("presets-pane-\(UUID().uuidString)")
+
+    init() {
+        studio = AIPresetStudio(
+            research: AIResearchStore(directory: directory),
+            keychain: AIKeychain(store: FakeKeychainStore()),
+            transport: StubAITransport { Data() },
+            defaults: InMemoryDefaults())
+        find = FindForm(autoEq: index, optimizer: optimizer)
+        library.previewSet(presets: [], headphoneName: "Alder AR-5")
     }
 
-    static func openDefaults(suite: String) -> UserDefaults {
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defaults.set(true, forKey: PresetSectionStorage.slotsOpen)
-        defaults.set(true, forKey: PresetSectionStorage.libraryOpen)
-        return defaults
+    func connect() {
+        controller.connection = .connected(name: "Qudelix-5K USB DAC")
+        controller.compatibility = .ok
+        controller.presetNames = [0: "Harman", 2: "Alder AR-5"]
+        controller.activePreset = 2
+    }
+
+    func host(_ view: some View) -> some View {
+        view
+            .environmentObject(controller)
+            .environmentObject(StageState())
+            .environmentObject(EqAutomation(controller: controller,
+                                            url: directory.appendingPathComponent("automation.json")))
+            .environmentObject(profiles)
+            .environmentObject(library)
+            .environmentObject(apps)
+            .environmentObject(studio)
+            .environmentObject(HeadphoneSuggestions(library: library, catalogue: index,
+                                                    optimizer: optimizer))
+            .environmentObject(ABTuner())
+            .environmentObject(ToneTester())
+            .environmentObject(BlindTuner())
+            .environmentObject(find)
+            .environmentObject(ai)
+            .environmentObject(slots)
+            .environmentObject(libraryForm)
+    }
+
+    func height(_ view: some View) -> CGFloat {
+        let host = NSHostingView(rootView: AnyView(self.host(view).frame(width: Metric.content)))
+        host.layoutSubtreeIfNeeded()
+        return host.fittingSize.height
     }
 }
 
 final class PresetsPaneTests: XCTestCase {
-    static let presetsCeiling: CGFloat = 675
-
     func testTheOfflinePresetsNoteSaysWhatStillWorks() {
         XCTAssertTrue(PresetsView.offlineNote.contains("organise presets"))
         XCTAssertTrue(PresetsView.offlineNote.contains("needs the device"))
@@ -49,39 +92,54 @@ final class PresetsPaneTests: XCTestCase {
     }
 
     @MainActor
-    func testThePresetsPaneRendersWithTheDeviceAwayAndEveryWriteRefused() {
-        let controller = QudelixController()
-        controller.connection = .disconnected
-        XCTAssertFalse(controller.canWriteNow)
-        XCTAssertFalse(controller.canEditEqNow)
+    func testEverySlotControlIsRefusedWithTheDeviceAway() {
+        let probe = PaneProbe()
+        probe.controller.connection = .disconnected
+        XCTAssertFalse(probe.controller.canWriteNow)
+        XCTAssertFalse(probe.controller.canEditEqNow)
 
-        let library = PresetLibrary()
-        library.previewSet(presets: [], headphoneName: "Alder AR-5")
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("offline-presets-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let studio = AIPresetStudio(
-            research: AIResearchStore(directory: directory),
-            defaults: UserDefaults(suiteName: "qudelixbar.tests.offline") ?? .standard)
+        let screen = ScreenReader(probe.host(PresetsView()))
+        defer { screen.close() }
+        let controls = screen.controls
+        let loads = controls.filter { $0.name.hasPrefix("Load ") }
+        let saves = controls.filter { $0.name.hasPrefix("Save the current EQ to ") }
+        let menus = controls.filter { $0.name.hasPrefix("More actions for ") }
+        XCTAssertEqual(loads.count, QudelixController.presetCount)
+        XCTAssertEqual(saves.count, QudelixController.presetCount)
+        XCTAssertEqual(menus.count, QudelixController.presetCount)
+        for control in loads + saves + menus {
+            XCTAssertFalse(control.enabled, control.name)
+        }
+        XCTAssertEqual(controls.first { $0.name == "Link this output" }?.enabled, false)
+    }
 
-        let root = PresetsView()
-            .environmentObject(controller)
-            .environmentObject(StageState())
-            .environmentObject(ProfileRules())
-            .environmentObject(library)
-            .environmentObject(AppAssignments())
-            .environmentObject(studio)
-            .environmentObject(HeadphoneSuggestions(library: library))
-            .environmentObject(ABTuner())
-            .environmentObject(ToneTester())
-            .environmentObject(BlindTuner())
-            .environmentObject(FindForm())
-            .defaultAppStorage(PaneProbe.openDefaults(
-                suite: "qudelixbar.tests.offline.open"))
-            .frame(width: 372)
-        let host = NSHostingView(rootView: AnyView(root))
-        host.layoutSubtreeIfNeeded()
-        XCTAssertGreaterThan(host.fittingSize.height, 0)
+    @MainActor
+    func testAnUnnamedSlotSavesAtOnceAndANamedOneAsksFirst() {
+        let probe = PaneProbe()
+        probe.connect()
+        let screen = ScreenReader(probe.host(PresetsView()))
+        defer { screen.close() }
+
+        probe.controller.clearSendTrace()
+        XCTAssertTrue(screen.press("Save the current EQ to Harman"))
+        XCTAssertEqual(probe.controller.sendTrace, [])
+
+        XCTAssertTrue(screen.press("Save the current EQ to Preset 2"))
+        XCTAssertTrue(probe.controller.sendTrace.contains("saveEqPreset"),
+                      "\(probe.controller.sendTrace)")
+    }
+
+    @MainActor
+    func testOpeningSlotsLibraryAndAppsLoadsNothingFromTheNetwork() {
+        for part in [0, 1, 4] {
+            let probe = PaneProbe()
+            probe.connect()
+            let screen = ScreenReader(probe.host(PresetsView(part: .constant(part))))
+            screen.settle(0.2)
+            XCTAssertEqual(probe.index.state, .idle, "part \(part)")
+            XCTAssertEqual(probe.optimizer.state, .idle, "part \(part)")
+            screen.close()
+        }
     }
 
     func testWithNoAssignedAppsTheRowSaysNothingAboutThem() {
@@ -92,147 +150,50 @@ final class PresetsPaneTests: XCTestCase {
         XCTAssertFalse(row?.state.contains("per-app") ?? true)
     }
     @MainActor
-    func testThePresetsPaneFitsFoldedAndGrowsWhenTheAppsSectionOpens() {
-        let controller = QudelixController()
-        controller.connection = .connected(name: "Qudelix-5K USB DAC")
-        controller.compatibility = .ok
-        controller.presetNames = [0: "Harman", 2: "Alder AR-5"]
-
+    func testTheAppsSectionFitsWithTwoAppsAndWantsMoreWithEight() {
+        let probe = PaneProbe()
+        probe.connect()
         let ten = QxEqGroup.user.defaultFreqs.map {
             QxEqBandValue(filter: .peak, freq: $0, gain: 0, q: 1)
         }
         let presets = (0..<4).map {
             LibraryPreset(name: "Preset \($0)", group: .user, bands: ten, preGain: -3)
         }
-        let library = PresetLibrary()
-        library.previewSet(presets: presets, headphoneName: "Alder AR-5")
+        probe.apps.libraryPresets = { presets }
 
-        let apps = AppAssignments()
-        apps.libraryPresets = { presets }
-        apps.previewSet(
-            assignments: (0..<AppAssignments.maxAssignments).map {
-                AppAssignment(bundleID: "com.app.\($0)", displayName: "App \($0)",
-                              presetID: presets[$0 % presets.count].id)
-            },
-            enabled: true,
-            running: (0..<8).map {
+        func measure(_ count: Int) -> CGFloat {
+            probe.apps.previewSet(assignments: [], enabled: true, running: (0..<count).map {
                 RunningAudioProcess(bundleID: "com.running.\($0)", pid: pid_t(10 + $0),
                                     object: AudioObjectID(10 + $0), playing: true)
             })
-
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("apps-pane-test-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let studio = AIPresetStudio(
-            research: AIResearchStore(directory: directory),
-            defaults: UserDefaults(suiteName: "qudelixbar.tests.apps") ?? .standard)
-
-        func measure(appsOpen: Bool) -> CGFloat {
-            apps.previewExpanded = appsOpen
-            let root = PresetsView(part: .constant(4))
-                .environmentObject(controller)
-                .environmentObject(StageState())
-                .environmentObject(ProfileRules())
-                .environmentObject(library)
-                .environmentObject(apps)
-                .environmentObject(studio)
-                .environmentObject(HeadphoneSuggestions(library: library))
-                .environmentObject(ABTuner())
-                .environmentObject(ToneTester())
-                .environmentObject(BlindTuner())
-                .environmentObject(FindForm())
-                .defaultAppStorage(PaneProbe.foldedDefaults(
-                    suite: "qudelixbar.tests.apps.folded"))
-                .frame(width: 372)
-            let host = NSHostingView(rootView: AnyView(root))
-            host.layoutSubtreeIfNeeded()
-            return host.fittingSize.height
+            return probe.height(AppsSection())
         }
 
-        let folded = measure(appsOpen: false)
-        let open = measure(appsOpen: true)
-        print(String(format: "presets: folded %.1f pt, apps open %.1f pt, pane %.0f pt",
-                     folded, open, Self.presetsCeiling))
-        XCTAssertLessThanOrEqual(
-            folded, Self.presetsCeiling,
-            "the Presets pane overflows with every section folded: \(folded) pt")
-        XCTAssertGreaterThan(
-            open, folded,
-            "the Apps section is still clipped to a fixed body instead of laying "
-                + "out at its natural height inside the pane's own scroller")
+        let two = measure(2)
+        let eight = measure(8)
+        XCTAssertLessThanOrEqual(two, 460)
+        XCTAssertGreaterThan(eight, two)
     }
 
     @MainActor
-    func testThePresetsPaneFitsFoldedAndGrowsWhenTheStudioOpens() {
-        var heights: [CGFloat] = []
-        for open in [false, true] {
-            let controller = QudelixController()
-            controller.connection = .connected(name: "Qudelix-5K USB DAC")
-            controller.compatibility = .ok
-            controller.activePreset = nil
-            controller.presetNames = [0: "Harman", 2: "Alder AR-5"]
+    func testTheAIPartIsHigherWithADraftThanWithout() {
+        let probe = PaneProbe()
+        probe.connect()
+        probe.controller.activePreset = nil
+        let folded = probe.height(AIPresetSection().fixedSize(horizontal: false, vertical: true))
 
-            let directory = FileManager.default.temporaryDirectory
-                .appendingPathComponent("ai-pane-test-\(UUID().uuidString)")
-            defer { try? FileManager.default.removeItem(at: directory) }
-            let studio = AIPresetStudio(
-                research: AIResearchStore(directory: directory),
-                keychain: AIKeychain(store: FakeKeychainStore()),
-                transport: StubAITransport { Data() },
-                defaults: InMemoryDefaults())
-            if open {
-                let bands = QxEqGroup.user.defaultFreqs.map {
-                    QxEqBandValue(filter: .peak, freq: $0, gain: 2, q: 1)
-                }
-                studio.previewSetDossier(confidence: "medium", researchedAt: Date())
-                studio.previewSet(
-                    draft: AIDraft(name: "Alder AR-5 · Clarity", bands: bands,
-                                   preGain: -2,
-                                   rationale: String(repeating: "reasoning ", count: 12)),
-                    grounded: true,
-                    context: AIPresetStudio.DraftContext(headphone: "Alder AR-5",
-                                                         kind: "Clarity", bands: 10),
-                    error: "The provider returned an error (500).")
-            }
-
-            let library = PresetLibrary()
-            library.previewSet(presets: [], headphoneName: "Alder AR-5")
-
-            let root = PresetsView(part: .constant(3))
-                .environmentObject(controller)
-                .environmentObject(StageState())
-                .environmentObject(ProfileRules())
-                .environmentObject(library)
-                .environmentObject(AppAssignments())
-                .environmentObject(studio)
-                .environmentObject(HeadphoneSuggestions(library: library))
-                .environmentObject(ABTuner())
-                .environmentObject(ToneTester())
-                .environmentObject(BlindTuner())
-                .environmentObject(FindForm())
-                .defaultAppStorage(PaneProbe.foldedDefaults(
-                    suite: "qudelixbar.tests.pane.folded"))
-                .frame(width: 372)
-
-            let host = NSHostingView(rootView: AnyView(root))
-            host.layoutSubtreeIfNeeded()
-            let wanted = host.fittingSize.height
-            print(String(format: "presets (studio %@, everything folded): %.1f pt "
-                         + "vs %.0f pt pane", open ? "open" : "folded", wanted,
-                         Self.presetsCeiling))
-            if open {
-                heights.append(wanted)
-            } else {
-                heights.append(wanted)
-                XCTAssertLessThanOrEqual(
-                    wanted, Self.presetsCeiling,
-                    "the Presets pane overflows with every section folded: "
-                        + "\(wanted) pt")
-            }
+        let bands = QxEqGroup.user.defaultFreqs.map {
+            QxEqBandValue(filter: .peak, freq: $0, gain: 2, q: 1)
         }
-        XCTAssertGreaterThan(
-            heights[1], heights[0],
-            "the studio is still clipped to a fixed body instead of laying out at "
-                + "its natural height inside the pane's own scroller")
+        probe.studio.previewSetDossier(confidence: "medium", researchedAt: Date())
+        probe.studio.previewSet(
+            draft: AIDraft(name: "Alder AR-5 \u{00B7} Clarity", bands: bands, preGain: -2,
+                           rationale: String(repeating: "reasoning ", count: 12)),
+            grounded: true,
+            context: AIPresetStudio.DraftContext(headphone: "Alder AR-5", kind: "Clarity", bands: 10),
+            error: "The provider returned an error (500).")
+
+        let open = probe.height(AIPresetSection().fixedSize(horizontal: false, vertical: true))
+        XCTAssertGreaterThan(open, folded)
     }
 }

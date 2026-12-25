@@ -50,8 +50,6 @@ struct AppsSection: View {
     @EnvironmentObject var library: PresetLibrary
     @EnvironmentObject var stageState: StageState
 
-    @State private var expanded = false
-
     static let noCurveLabel = "No curve"
     static let offNotice = "Per-app EQ is off \u{2014} these assignments aren\u{2019}t "
         + "being applied."
@@ -68,80 +66,60 @@ struct AppsSection: View {
         let rows = apps.rows()
         let presets = sortedPresets
         let blockedByLimit = apps.isFull && rows.contains { !$0.assigned }
-        return DisclosureGroup(isExpanded: $expanded) {
-            VStack(alignment: .leading, spacing: 5) {
-                if let problem = unavailable {
-                    Text(verbatim: problem)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    if !apps.enabled {
-                        Text(Self.offNotice)
-                            .font(.system(size: 9))
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if rows.isEmpty {
-                        Text(Self.emptyNotice)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        VStack(spacing: 2) {
+        return VStack(alignment: .leading, spacing: 8) {
+            header
+            if let problem = unavailable {
+                NoteBlock(problem)
+                Spacer(minLength: 0)
+            } else {
+                if !apps.enabled {
+                    NoteBlock(Self.offNotice)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if rows.isEmpty {
+                            Text(Self.emptyNotice)
+                                .font(Face.body)
+                                .foregroundStyle(Tone.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.vertical, 8)
+                        } else {
                             ForEach(rows) { row($0, presets: presets) }
                         }
-                        .opacity(apps.enabled ? 1 : 0.55)
                     }
-                    if blockedByLimit {
-                        Text(Self.fullNotice)
-                            .font(.system(size: 9))
-                            .foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text("Applied on this Mac before the 5K\u{2019}s own EQ, so an "
-                    + "app\u{2019}s curve stacks on top of whatever the device "
-                    + "is running.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .scrollIndicators(.never)
+                .frame(maxHeight: .infinity, alignment: .top)
+                if blockedByLimit {
+                    NoteBlock(Self.fullNotice)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, 2)
-            .padding(.top, 6)
-        } label: {
-            header
+            Text("Applied on this Mac before the 5K\u{2019}s own EQ, so an "
+                + "app\u{2019}s curve stacks on top of whatever the device "
+                + "is running.")
+                .font(Face.note)
+                .foregroundStyle(Tone.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .onAppear {
-            #if DEBUG
-            if apps.previewExpanded { expanded = true }
-            #endif
-        }
+        .padding(.bottom, 10)
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "square.grid.2x2")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text("Per-app EQ").font(.system(size: 11, weight: .medium))
-            if apps.activeCount > 0 {
-                Text("\(apps.activeCount) assigned")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Toggle("", isOn: Binding(get: { apps.enabled },
-                                     set: { apps.setEnabled($0) }))
-                .labelsHidden()
-                .controlSize(.mini)
-                .toggleStyle(.switch)
-                .accessibilityLabel("Per-app EQ")
+        HStack(spacing: 8) {
+            BlockToggle("Per-app EQ", isOn: Binding(get: { apps.enabled },
+                                                    set: { apps.setEnabled($0) }))
+                .fixedSize()
                 .help("Give one app a curve of its own on the Mac. It is only "
                       + "audible with the engine inserted, so switching this on "
                       + "with an app assigned starts the engine.")
+            Spacer(minLength: 0)
+            if apps.activeCount > 0 {
+                Text(verbatim: "\(apps.activeCount) assigned".uppercased())
+                    .font(Face.label)
+                    .foregroundStyle(Tone.muted)
+                    .accessibilityLabel(Text(verbatim: "\(apps.activeCount) assigned"))
+            }
         }
     }
 
@@ -156,67 +134,60 @@ struct AppsSection: View {
 
     private func row(_ entry: AppAssignments.AppRow,
                      presets: [LibraryPreset]) -> some View {
-        HStack(spacing: 6) {
-            icon(for: entry.bundleID)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    Text(verbatim: entry.displayName)
-                        .font(.system(size: 11))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if entry.playing {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 8))
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityLabel("playing now")
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                icon(for: entry.bundleID)
+                Text(verbatim: entry.displayName)
+                    .font(Face.body)
+                    .foregroundStyle(Tone.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if entry.playing {
+                    Rectangle()
+                        .fill(Tone.text)
+                        .frame(width: 8, height: 8)
+                        .accessibilityElement()
+                        .accessibilityLabel(Text(verbatim: "playing now"))
+                }
+                Spacer(minLength: 4)
+                BlockMenu(title: "Curve for " + entry.displayName,
+                          value: entry.preset?.name ?? Self.noCurveLabel,
+                          height: 24, fills: true, caps: false) {
+                    Button(Self.noCurveLabel) { assign(nil, to: entry) }
+                    if !presets.isEmpty {
+                        Divider()
+                        ForEach(presets) { preset in
+                            Button {
+                                assign(preset.id, to: entry)
+                            } label: {
+                                Text(verbatim: preset.name + " \u{00B7} " + preset.groupLabel)
+                            }
+                        }
                     }
-                }
-                if entry.missingPreset {
-                    Text(Self.missingPresetNotice)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 4)
-            Menu {
-                Button(Self.noCurveLabel) { assign(nil, to: entry) }
-                if !presets.isEmpty {
-                    Divider()
-                    ForEach(presets) { preset in
-                        Button {
-                            assign(preset.id, to: entry)
-                        } label: {
-                            Text(verbatim: preset.name + " \u{00B7} " + preset.groupLabel)
+                    if entry.assigned {
+                        Divider()
+                        Button("Forget this app", role: .destructive) {
+                            apps.forget(entry.bundleID)
                         }
                     }
                 }
-                if entry.assigned {
-                    Divider()
-                    Button("Forget this app", role: .destructive) {
-                        apps.forget(entry.bundleID)
-                    }
-                }
-            } label: {
-                Text(verbatim: entry.preset?.name ?? Self.noCurveLabel)
-                    .font(.system(size: 10))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                .frame(width: 170)
+                .disabled(!entry.assigned && apps.isFull)
+                .help("This curve runs on the Mac and has its own band count, so a "
+                      + "preset saved for either of the device\u{2019}s EQ banks can be "
+                      + "used here.")
             }
-            .menuStyle(.borderlessButton)
-            .controlSize(.small)
-            .frame(width: 116, alignment: .trailing)
-            .accessibilityLabel(Text(verbatim: "Curve for " + entry.displayName))
-            .accessibilityValue(Text(verbatim: entry.preset?.name ?? Self.noCurveLabel))
-            .disabled(!entry.assigned && apps.isFull)
-            .help("This curve runs on the Mac and has its own band count, so a "
-                  + "preset saved for either of the device\u{2019}s EQ banks can be "
-                  + "used here.")
+            .frame(height: 36)
+            if entry.missingPreset {
+                Text(Self.missingPresetNotice)
+                    .font(Face.note)
+                    .foregroundStyle(Tone.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 26)
+                    .padding(.bottom, 6)
+            }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(.quaternary.opacity(entry.assigned ? 0.2 : 0),
-                    in: RoundedRectangle(cornerRadius: 5))
+        .overlay(alignment: .bottom) { Rectangle().fill(Tone.rule).frame(height: 1) }
         .help(Text(verbatim: entry.bundleID))
     }
 
@@ -235,13 +206,13 @@ struct AppsSection: View {
         if let image = AppIconCache.shared.icon(for: bundleID) {
             Image(nsImage: image)
                 .resizable()
-                .frame(width: 14, height: 14)
+                .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
         } else {
             Image(systemName: "app.dashed")
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
-                .frame(width: 14)
+                .resizable()
+                .foregroundStyle(Tone.muted)
+                .frame(width: 18, height: 18)
                 .accessibilityHidden(true)
         }
     }

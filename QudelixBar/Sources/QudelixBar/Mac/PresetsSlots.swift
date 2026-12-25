@@ -1,28 +1,45 @@
 import SwiftUI
 
-enum PresetSectionStorage {
-    static let slotsOpen = "presets.section.slots.open"
-    static let libraryOpen = "presets.section.library.open"
+struct MoreMenu<Content: View>: View {
+    let name: String
+    @ViewBuilder let content: () -> Content
+
+    private struct Dots: View {
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            Text(verbatim: "\u{2022}\u{2022}\u{2022}")
+                .font(Face.label)
+                .foregroundStyle(enabled ? Tone.text : Tone.muted)
+                .frame(width: 24, height: 28)
+                .contentShape(Rectangle())
+        }
+    }
+
+    var body: some View {
+        Menu(content: content) {
+            Dots().accessibilityLabel(Text(verbatim: "More actions for " + name))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bare)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
 }
 
 struct PresetsView: View {
     @Binding var part: Int
     @EnvironmentObject private var find: FindForm
+    @EnvironmentObject private var slots: SlotForm
     @EnvironmentObject var controller: QudelixController
     @EnvironmentObject var automation: EqAutomation
-    @State private var renaming: Int?
-    @State private var draftName = ""
+    @EnvironmentObject var profileRules: ProfileRules
     @State private var confirmingSave: Int?
+    @State private var startsTyping = false
     @FocusState private var nameFocused: Bool
-    @AppStorage(PresetSectionStorage.slotsOpen) private var slotsExpanded = false
 
     init(part: Binding<Int> = .constant(0)) {
         _part = part
-    }
-
-    private var slotsSummary: String {
-        guard let active = controller.activePreset else { return "custom setting" }
-        return "slot " + String(active + 1) + " \u{00B7} " + controller.presetLabel(active)
     }
 
     static let offlineNote = "The 5K isn\u{2019}t connected. You can organise presets "
@@ -35,59 +52,42 @@ struct PresetsView: View {
             + "device. Writing replaces it, and the device keeps no copy."
     }
 
+    static let saveWhileFollowingHelp = "Overwrite this slot with your own EQ \u{2014} "
+        + "the gains Auto-fit or Auto-trim is moving aren\u{2019}t saved."
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Segment("Presets section", selection: $part,
+        VStack(alignment: .leading, spacing: 10) {
+            Segment("Presets", selection: $part,
                     items: [(0, "Slots"), (1, "Library"), (2, "Find"), (3, "AI"), (4, "Apps")])
 
-            if !connected {
-                Text(verbatim: Self.offlineNote)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.cautionText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            switch part {
-            case 1:
-                PresetLibraryView()
-            case 2:
-                ImportView(autoEq: find.autoEq, optimizer: find.optimizer)
-            case 3:
-                AIPresetSection()
-            case 4:
-                AppsSection()
-            default:
-                DisclosureGroup(isExpanded: $slotsExpanded) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        if controller.activePreset == nil {
-                            Text("Current EQ is a custom setting, not a saved slot.")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(0..<QudelixController.presetCount, id: \.self) { i in
-                            presetRow(i)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 6)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("On the 5K").font(.system(size: 11, weight: .medium))
-                        if !slotsExpanded {
-                            Text(verbatim: slotsSummary)
-                                .font(.system(size: 9))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                    }
-                }
-
-                Divider()
-                ProfilesView()
-            }
+            section
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: 460, alignment: .top)
+                .clipped()
         }
+        .padding(.horizontal, Metric.margin)
+        .padding(.top, 12)
+        .frame(height: Metric.pane, alignment: .top)
         .slotOverwriteConfirmation($confirmingSave)
+    }
+
+    @ViewBuilder
+    private var section: some View {
+        switch part {
+        case 1:
+            VStack(alignment: .leading, spacing: 8) {
+                offline
+                PresetLibraryView()
+            }
+        case 2:
+            ImportView(autoEq: find.autoEq, optimizer: find.optimizer)
+        case 3:
+            AIPresetSection()
+        case 4:
+            AppsSection()
+        default:
+            slotsPart
+        }
     }
 
     private var connected: Bool {
@@ -95,18 +95,61 @@ struct PresetsView: View {
         return false
     }
 
-    private var eqWriteRefusal: Text {
+    @ViewBuilder
+    private var offline: some View {
+        if !connected { NoteBlock(Self.offlineNote) }
+    }
+
+    private var slotsPart: some View {
+        let enabled = controller.eqControlsEnabled
+        return VStack(alignment: .leading, spacing: 10) {
+            offline
+            if controller.activePreset == nil {
+                NoteBlock("Current EQ is a custom setting, not a saved slot.")
+            }
+            if let suggestion = profileRules.suggestion {
+                offer(suggestion)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(0..<QudelixController.presetCount, id: \.self) { i in
+                            presetRow(i, enabled: enabled).id(i)
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+                .onAppear {
+                    if let active = controller.activePreset { proxy.scrollTo(active) }
+                }
+            }
+            .frame(maxHeight: .infinity)
+            ProfilesView()
+        }
+    }
+
+    private func offer(_ suggestion: ProfileRules.Suggestion) -> some View {
+        var question = "Switch to \u{201C}" + suggestion.presetLabel
+            + "\u{201D} for " + suggestion.outputName + "?"
+        if controller.activePreset == nil {
+            question += "\nYour current EQ is a custom setting that isn't saved "
+                + "to a slot \u{2014} switching will replace it."
+        }
+        return NoteBlock(question) {
+            BlockButton("Switch", .solid, height: 22) { profileRules.confirmSuggestion() }
+            BlockButton("Not now", height: 22) { profileRules.dismissSuggestion() }
+        }
+    }
+
+    private func refusal() -> Text {
         if let busy = controller.eqControlsHelp { return Text(verbatim: busy) }
         return Text("The 5K isn\u{2019}t taking EQ writes right now.")
     }
 
-    static let saveWhileFollowingHelp = "Overwrite this slot with your own EQ \u{2014} "
-        + "the gains Auto-fit or Auto-trim is moving aren\u{2019}t saved."
-
     private func commitRename(_ i: Int) {
         guard controller.eqControlsEnabled else { return }
-        controller.setPresetName(i, draftName)
-        renaming = nil
+        controller.setPresetName(i, slots.draft)
+        slots.renaming = nil
     }
 
     private func saveToSlot(_ i: Int) {
@@ -117,81 +160,85 @@ struct PresetsView: View {
         }
     }
 
-    private func presetRow(_ i: Int) -> some View {
+    private func presetRow(_ i: Int, enabled: Bool) -> some View {
         let isActive = controller.activePreset == i
-        let named = controller.presetNames[i] != nil
         return HStack(spacing: 8) {
-            Text("\(i + 1)")
-                .font(.system(size: 9).monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .frame(width: 16, alignment: .trailing)
-            if renaming == i {
-                TextField("", text: $draftName,
-                          prompt: Text("Name \u{2014} leave empty to clear"))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11))
-                    .controlSize(.small)
-                    .focused($nameFocused)
-                    .onSubmit { commitRename(i) }
-                Button("Save") { commitRename(i) }
-                    .controlSize(.mini)
-                    .font(.system(size: 10))
-                    .disabled(!controller.eqControlsEnabled)
-                    .help(controller.eqControlsEnabled
-                          ? Text("Rename this slot on the device.")
-                          : eqWriteRefusal)
-                Button("Cancel") { renaming = nil }
-                    .controlSize(.mini)
-                    .font(.system(size: 10))
+            Text(verbatim: "\(i + 1)")
+                .font(Face.data)
+                .foregroundStyle(Tone.muted)
+                .frame(width: 18, alignment: .trailing)
+            if slots.renaming == i {
+                renameFields(i, enabled: enabled)
             } else {
-                Text(verbatim: controller.presetLabel(i))
-                    .font(.system(size: 11, weight: isActive ? .semibold : .regular))
-                    .foregroundStyle(named ? .primary : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer()
-                if isActive {
-                    Text("active").font(.system(size: 9)).foregroundStyle(Color.accentColor)
-                }
-                Button {
-                    draftName = controller.presetNames[i] ?? ""
-                    renaming = i
-                    DispatchQueue.main.async { nameFocused = true }
-                } label: {
-                    Image(systemName: "pencil").font(.system(size: 9))
-                        .accessibilityLabel(Text(verbatim: "Rename "
-                                                 + controller.presetLabel(i)))
-                }
-                .controlSize(.mini)
-                .disabled(!controller.eqControlsEnabled)
-                .help(controller.eqControlsEnabled
-                      ? Text("Rename this slot on the device.")
-                      : eqWriteRefusal)
-                Button("Load") { controller.loadPreset(i) }
-                    .controlSize(.mini)
-                    .disabled(!controller.eqControlsEnabled)
-                    .font(.system(size: 10))
-                    .accessibilityLabel(Text(verbatim: "Load "
-                                             + controller.presetLabel(i)))
-                    .help(controller.eqControlsEnabled
-                          ? Text(verbatim: "Load " + controller.presetLabel(i))
-                          : eqWriteRefusal)
-                Button(Self.saveHereLabel) { saveToSlot(i) }
-                    .controlSize(.mini)
-                    .disabled(!controller.eqControlsEnabled)
-                    .font(.system(size: 10))
-                    .accessibilityLabel(Text(verbatim: "Save the current EQ to "
-                                             + controller.presetLabel(i)))
-                    .help(!controller.eqControlsEnabled
-                          ? eqWriteRefusal
-                          : automation.following
-                          ? Text(verbatim: Self.saveWhileFollowingHelp)
-                          : Text("Overwrite this slot with the current EQ"))
+                slotActions(i, enabled: enabled, active: isActive)
             }
         }
-        .padding(.horizontal, 7).padding(.vertical, 4)
-        .background(isActive ? AnyShapeStyle(Color.accentColor.opacity(0.12))
-                             : AnyShapeStyle(Color.clear),
-                    in: RoundedRectangle(cornerRadius: 5))
+        .padding(.horizontal, 8)
+        .frame(height: 32)
+        .background { if isActive { Rectangle().fill(Tone.raised) } }
+        .overlay(alignment: .leading) {
+            if isActive { Rectangle().fill(Tone.text).frame(width: 4) }
+        }
+    }
+
+    private func renameFields(_ i: Int, enabled: Bool) -> some View {
+        HStack(spacing: 8) {
+            BlockField(title: "Slot name", text: $slots.draft,
+                       prompt: "Name \u{2014} leave empty to clear", height: 24,
+                       onSubmit: { commitRename(i) })
+                .focused($nameFocused)
+                .onAppear {
+                    guard startsTyping else { return }
+                    startsTyping = false
+                    Task { @MainActor in nameFocused = true }
+                }
+            BlockButton("Save", .solid, height: 22) { commitRename(i) }
+                .fixedSize()
+                .disabled(!enabled)
+                .help(enabled ? Text("Rename this slot on the device.") : refusal())
+            BlockButton("Cancel", height: 22) { slots.renaming = nil }
+                .fixedSize()
+        }
+        .onExitCommand { slots.renaming = nil }
+    }
+
+    private func slotActions(_ i: Int, enabled: Bool, active: Bool) -> some View {
+        let named = controller.presetNames[i] != nil
+        let label = controller.presetLabel(i)
+        return HStack(spacing: 8) {
+            Text(verbatim: label)
+                .font(active ? Face.body.weight(.semibold) : Face.body)
+                .foregroundStyle(named ? Tone.text : Tone.muted)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if active {
+                Text(verbatim: "active".uppercased())
+                    .font(Face.label)
+                    .foregroundStyle(Tone.muted)
+                    .fixedSize()
+                    .accessibilityLabel(Text(verbatim: "active"))
+            }
+            Spacer(minLength: 0)
+            BlockButton("Load", height: 22, spoken: "Load " + label) { controller.loadPreset(i) }
+                .fixedSize()
+                .disabled(!enabled)
+                .help(enabled ? Text(verbatim: "Load " + label) : refusal())
+            BlockButton(Self.saveHereLabel, height: 22,
+                        spoken: "Save the current EQ to " + label) { saveToSlot(i) }
+                .fixedSize()
+                .disabled(!enabled)
+                .help(!enabled ? refusal()
+                      : automation.following ? Text(verbatim: Self.saveWhileFollowingHelp)
+                      : Text("Overwrite this slot with the current EQ"))
+            MoreMenu(name: label) {
+                Button("Rename\u{2026}") {
+                    slots.draft = controller.presetNames[i] ?? ""
+                    startsTyping = true
+                    slots.renaming = i
+                }
+            }
+            .disabled(!enabled)
+            .help(enabled ? Text("Rename this slot on the device.") : refusal())
+        }
     }
 }

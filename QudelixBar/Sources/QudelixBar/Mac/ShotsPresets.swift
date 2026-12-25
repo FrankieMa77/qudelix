@@ -2,23 +2,31 @@
 import Foundation
 
 extension ShotRig {
-    func slots() { defaults.set(true, forKey: PresetSectionStorage.slotsOpen) }
-
     static func flat(_ group: QxEqGroup) -> [QxEqBandValue] {
         group.defaultFreqs.map { QxEqBandValue(filter: .peak, freq: $0, gain: 0, q: 1.0) }
     }
 
+    static func shaped(_ gains: [Double]) -> [QxEqBandValue] {
+        zip(flat(.user), gains).map { band, gain in
+            var out = band
+            out.gain = gain
+            return out
+        }
+    }
+
     func savedPresets() -> [LibraryPreset] {
-        let ten = ShotRig.flat(.user)
+        let ten = ShotRig.bands
+        let night = ShotRig.shaped([4.5, 3.0, 1.0, -1.0, -2.0, -1.0, 0.5, 1.5, -2.5, -4.0])
+        let desk = ShotRig.shaped([-5.0, -3.0, -1.0, 1.0, 2.0, 2.5, 1.5, 0.0, 1.0, 2.0])
         return [
             LibraryPreset(name: "Alder AR-5 \u{00B7} Harman", group: .user, bands: ten, preGain: -6.1,
                           sourceName: ShotRig.headphone),
             LibraryPreset(name: "Late night", scope: .output(uid: ShotRig.dac.uid, name: ShotRig.dac.name),
-                          group: .user, bands: ten, preGain: -2.0),
+                          group: .user, bands: night, preGain: -2.0),
             LibraryPreset(name: "Studio reference", group: .b20, bands: ShotRig.flat(.b20), preGain: -5.5),
             LibraryPreset(name: "Desk speakers",
                           scope: .output(uid: ShotRig.speakers.uid, name: ShotRig.speakers.name),
-                          group: .user, bands: ten, preGain: 0),
+                          group: .user, bands: desk, preGain: 0),
         ]
     }
 
@@ -28,7 +36,6 @@ extension ShotRig {
 
     func assigned(enabled: Bool = true) {
         saved()
-        apps.previewExpanded = true
         let harman = library.presets.first { $0.name.contains("Harman") }?.id
         let reference = library.presets.first { $0.name.contains("Studio") }?.id
         apps.previewSet(
@@ -48,13 +55,6 @@ extension ShotRig {
 
 extension Shot {
     @MainActor private static func slotShot(_ name: String, _ seed: @escaping @MainActor (ShotRig) -> Void = { _ in }) -> Shot {
-        Shot(name: name, pane: .presets) { rig in
-            rig.slots()
-            seed(rig)
-        }
-    }
-
-    @MainActor private static func profileShot(_ name: String, _ seed: @escaping @MainActor (ShotRig) -> Void) -> Shot {
         Shot(name: name, pane: .presets, seed: seed)
     }
 
@@ -76,7 +76,7 @@ extension Shot {
         slotShot("presets-following") { $0.follow() },
         slotShot("presets-session") { $0.compare(5) },
         slotShot("presets-away") { $0.away() },
-        profileShot("presets-profiles") { rig in
+        slotShot("presets-profiles") { rig in
             rig.profiles.previewSet(rules: [
                 rig.linkedRule(),
                 ProfileRule(outputUID: ShotRig.speakers.uid, outputName: ShotRig.speakers.name,
@@ -85,7 +85,7 @@ extension Shot {
                             eqGroupRaw: 1, confirmed: true),
             ], currentOutputUID: ShotRig.dac.uid, currentOutputName: ShotRig.dac.name)
         },
-        profileShot("presets-profile-ask") { rig in
+        slotShot("presets-profile-ask") { rig in
             rig.controller.activePreset = nil
             rig.profiles.previewSet(rules: [rig.linkedRule()], currentOutputUID: ShotRig.dac.uid,
                                     currentOutputName: ShotRig.dac.name,
@@ -94,7 +94,7 @@ extension Shot {
                                                                         presetIndex: 2,
                                                                         presetLabel: ShotRig.headphone))
         },
-        profileShot("presets-profile-none") { rig in
+        slotShot("presets-profile-none") { rig in
             rig.profiles.previewSet(rules: [], currentOutputUID: ShotRig.dac.uid,
                                     currentOutputName: ShotRig.dac.name)
         },
@@ -133,11 +133,9 @@ extension Shot {
         appsShot("apps-off") { $0.assigned(enabled: false) },
         appsShot("apps-empty") { rig in
             rig.saved()
-            rig.apps.previewExpanded = true
         },
         appsShot("apps-full") { rig in
             rig.saved()
-            rig.apps.previewExpanded = true
             let harman = rig.library.presets.first?.id
             rig.apps.previewSet(
                 assignments: (1...AppAssignments.maxAssignments).map {
