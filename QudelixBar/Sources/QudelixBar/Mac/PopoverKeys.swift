@@ -35,19 +35,22 @@ final class HostWindowRef {
 
 struct HostWindowReader: NSViewRepresentable {
     let host: HostWindowRef
+    let opening: Notification.Name
 
     func makeNSView(context: Context) -> NSView {
-        Anchor(host: host)
+        Anchor(host: host, opening: opening)
     }
 
     func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Anchor: NSView {
         let host: HostWindowRef
+        let opening: Notification.Name
         private var shown: AnyCancellable?
 
-        init(host: HostWindowRef) {
+        init(host: HostWindowRef, opening: Notification.Name) {
             self.host = host
+            self.opening = opening
             super.init(frame: .zero)
         }
 
@@ -57,7 +60,7 @@ struct HostWindowReader: NSViewRepresentable {
             host.window = window
             shown = nil
             guard window != nil else { return }
-            shown = NotificationCenter.default.publisher(for: NSPopover.didShowNotification)
+            shown = NotificationCenter.default.publisher(for: opening)
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] note in
                     guard let self,

@@ -83,7 +83,7 @@ struct PopoverView: View {
         .environmentObject(forms.find)
         .environmentObject(forms.ai)
         .environmentObject(forms.device)
-        .background(HostWindowReader(host: host))
+        .background(HostWindowReader(host: host, opening: NSPopover.didShowNotification))
         .onChange(of: editingBand, initial: true) { _, band in
             profileRules.editingNow = band != nil
         }
