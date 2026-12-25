@@ -3,7 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct StageView: View {
+    @Binding var part: Int
     @EnvironmentObject var stageState: StageState
+
+    init(part: Binding<Int> = .constant(0)) {
+        _part = part
+    }
 
     var body: some View {
         let uid = stageState.outputUID

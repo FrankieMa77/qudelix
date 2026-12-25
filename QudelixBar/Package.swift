@@ -89,7 +89,6 @@ let appleOnlyTests = [
     "MicrophoneStreamUsageTests.swift",
     "NumberEntryTests.swift",
     "OutputVolumeCacheTests.swift",
-    "PaneLayoutTests.swift",
     "PerAppCeilingTests.swift",
     "PerAppEqTests.swift",
     "PresetLibraryTests.swift",

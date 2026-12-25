@@ -6,8 +6,8 @@ struct ImportView: View {
     @EnvironmentObject var controller: QudelixController
     @EnvironmentObject var stageState: StageState
 
-    @ObservedObject private var autoEq = AutoEqIndex.shared
-    @ObservedObject private var optimizer = AutoEqService.shared
+    @ObservedObject private var autoEq: AutoEqIndex
+    @ObservedObject private var optimizer: AutoEqService
 
     @State private var mode: Mode = .optimized
     @State private var bassBoost: Double = 0
@@ -21,6 +21,11 @@ struct ImportView: View {
     @State private var lastPreference: PreferenceScore.Reading?
 
     private enum Mode { case optimized, published }
+
+    init(autoEq: AutoEqIndex? = nil, optimizer: AutoEqService? = nil) {
+        _autoEq = ObservedObject(wrappedValue: autoEq ?? .shared)
+        _optimizer = ObservedObject(wrappedValue: optimizer ?? .shared)
+    }
 
     private var limits: DeviceEQLimits { .qudelix(bandCount: controller.bandCount) }
 

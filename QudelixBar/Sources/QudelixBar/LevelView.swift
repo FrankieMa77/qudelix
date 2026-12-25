@@ -4,6 +4,11 @@ struct LevelView: View {
     @EnvironmentObject var stageState: StageState
     @EnvironmentObject var automation: EqAutomation
     @State private var confirmingHistoryDelete = false
+    @Binding var part: Int
+
+    init(part: Binding<Int> = .constant(0)) {
+        _part = part
+    }
 
     static let historyDeleteTitle = "Delete all listening history?"
     static let historyDeleteMessage = "Every recorded day is removed from this Mac, "

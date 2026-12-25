@@ -99,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let blindTuner: BlindTuner
         let a2dpGuard: A2dpGuard
         let automation: EqAutomation
+        let metrics: PopoverMetrics
     }
 
     static var makeStatusUI: (() -> Wiring)?
@@ -494,6 +495,7 @@ struct QudelixBarApp: App {
         let toneTester = ToneTester()
         let blindTuner = BlindTuner()
         let automation = EqAutomation(controller: controller)
+        let metrics = PopoverMetrics()
 
         let content = AnyView(
             PopoverView()
@@ -508,7 +510,8 @@ struct QudelixBarApp: App {
                 .environmentObject(toneTester)
                 .environmentObject(blindTuner)
                 .environmentObject(automation)
-                .environmentObject(a2dpGuard))
+                .environmentObject(a2dpGuard)
+                .environmentObject(metrics))
         AppDelegate.makeStatusUI = {
             AppDelegate.Wiring(content: content, controller: controller,
                                stageState: stageState, profileRules: profileRules,
@@ -518,7 +521,7 @@ struct QudelixBarApp: App {
                                aiStudio: aiStudio,
                                abTuner: abTuner, toneTester: toneTester,
                                blindTuner: blindTuner, a2dpGuard: a2dpGuard,
-                               automation: automation)
+                               automation: automation, metrics: metrics)
         }
 
         _controller = StateObject(wrappedValue: controller)
