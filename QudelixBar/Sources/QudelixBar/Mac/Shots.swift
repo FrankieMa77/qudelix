@@ -87,9 +87,7 @@ final class ShotRig {
             .appendingPathComponent("rig-\(getpid())-\(ShotRig.made)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         self.folder = folder
-        let suite = "qudelixbar.shots.\(getpid())"
-        defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
+        defaults = ShotRig.scratchDefaults(in: folder)
         ShotRig.pin(nil)
         for url in [BatteryHistoryFile.url, ProfileRulesFile.url] where url.path.hasPrefix(home) {
             try? FileManager.default.removeItem(at: url)
@@ -104,6 +102,10 @@ final class ShotRig {
         studio = ShotRig.studio(in: folder, defaults: defaults)
         automation = EqAutomation(controller: controller, url: folder.appendingPathComponent("automation.json"))
         base()
+    }
+
+    static func scratchDefaults(in folder: URL) -> UserDefaults {
+        UserDefaults(suiteName: folder.appendingPathComponent("defaults").path)!
     }
 
     static func pin(_ identifier: String?) {
