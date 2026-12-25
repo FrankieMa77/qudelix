@@ -287,6 +287,11 @@ enum QxPacket {
         return out
     }
 
+    static func notifiedValue(_ data: [UInt8]) -> Int? {
+        if data.count >= 6 { return data[2..<5].allSatisfy { $0 == 0 } ? Int(data[5]) : nil }
+        return data.count >= 3 ? Int(data[2]) : nil
+    }
+
     static func dacFilterPayload(_ index: Int) -> [UInt8]? {
         guard QxStatusParser.dacFilters.indices.contains(index) else { return nil }
         return [UInt8(index)]

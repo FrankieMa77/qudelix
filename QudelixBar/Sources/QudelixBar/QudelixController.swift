@@ -897,10 +897,12 @@ final class QudelixController: ObservableObject {
             let group = data[1]
         guard group == eqGroup.rawValue else { return }
             switch data[0] {
-            case 129: if data.count >= 3 { setActivePreset(Int(data[2])) }
+            case 129:
+                if let slot = QxPacket.notifiedValue(data) { setActivePreset(slot) }
             case 130:
-                if data.count >= 3, Date() >= eqEnableEditUntil, eqEnabled != (data[2] != 0) {
-                    eqEnabled = data[2] != 0
+                if let value = QxPacket.notifiedValue(data), Date() >= eqEnableEditUntil,
+                   eqEnabled != (value != 0) {
+                    eqEnabled = value != 0
                 }
             default: break
             }
