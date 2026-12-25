@@ -53,6 +53,7 @@ struct EQReference: View {
             }
         }
         .overlay { Rectangle().strokeBorder(Tone.edge, lineWidth: 1).allowsHitTesting(false) }
+        .help("Where the reference line comes from")
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Reference source"))
     }

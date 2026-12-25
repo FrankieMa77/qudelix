@@ -6,7 +6,6 @@ struct EQTableField: View {
     let commit: () -> (Double) -> Void
     let read: (_ typed: String, _ shown: String) -> Double?
     var began: () -> Void = {}
-    var ended: () -> Void = {}
     @State private var text: String?
     @State private var started: (shown: String, commit: (Double) -> Void)?
     @FocusState private var focused: Bool
@@ -27,7 +26,6 @@ struct EQTableField: View {
     }
 
     private func finish() {
-        defer { ended() }
         guard let written = text, let session = started else { return }
         text = nil
         started = nil
@@ -89,7 +87,7 @@ struct EQTable: View {
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseFrequency,
                                                  format: NumberEntry.formatFrequency).change.map(Double.init)
                          },
-                         began: { begin(i) }, ended: { end(i) })
+                         began: { selected = i })
                 .frame(width: 58)
             InkSlider(title: "Band \(i + 1) gain in decibels",
                       value: Binding(get: { band.gain },
@@ -110,7 +108,7 @@ struct EQTable: View {
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseQ,
                                                  format: NumberEntry.formatQ).change
                          },
-                         began: { begin(i) }, ended: { end(i) })
+                         began: { selected = i })
                 .frame(width: 46)
         }
         .padding(.horizontal, Metric.margin)
