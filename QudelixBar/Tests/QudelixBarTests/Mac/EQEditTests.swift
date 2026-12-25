@@ -7,6 +7,11 @@ private final class Box {
     var value: Int? = 0
 }
 
+private final class FieldWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var isKeyWindow: Bool { true }
+}
+
 @MainActor
 final class EQEditTests: XCTestCase {
     override func tearDownWithError() throws {
@@ -84,5 +89,40 @@ final class EQEditTests: XCTestCase {
         let box = Box()
         drag(box, rig: rig, removeMidway: true)
         XCTAssertNil(box.value)
+    }
+
+    private func fields(_ view: NSView) -> [NSTextField] {
+        view.subviews.flatMap { ($0 as? NSTextField).map { [$0] } ?? fields($0) }
+    }
+
+    func testEscapeInATableFieldKeepsTheOldValue() async throws {
+        let rig = await rig()
+        let before = rig.controller.bands
+        let table = EQTable(selected: .constant(nil), editing: .constant(nil), shown: 0, locked: false)
+            .environmentObject(rig.controller)
+        let host = NSHostingView(rootView: AnyView(table))
+        _ = NSApplication.shared
+        let window = FieldWindow(contentRect: CGRect(x: -20000, y: -20000, width: Metric.width, height: 258),
+                                 styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+        wait()
+        let field = try XCTUnwrap(fields(host).first { $0.stringValue == NumberEntry.formatFrequency(before[0].freq) })
+        XCTAssertTrue(window.makeFirstResponder(field))
+        wait()
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText("777", replacementRange: editor.selectedRange())
+        wait()
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        wait()
+        window.makeFirstResponder(nil)
+        wait()
+        host.rootView = AnyView(EmptyView())
+        wait()
+        XCTAssertEqual(rig.controller.bands, before)
     }
 }

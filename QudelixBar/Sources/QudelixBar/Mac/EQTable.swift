@@ -15,6 +15,7 @@ struct EQTableField: View {
             .focused($focused)
             .onChange(of: focused) { if focused { began() } else { finish() } }
             .onDisappear { finish() }
+            .onExitCommand(perform: cancel)
     }
 
     private func type(_ written: String) {
@@ -23,6 +24,12 @@ struct EQTableField: View {
             started = (shown, commit())
         }
         text = written
+    }
+
+    private func cancel() {
+        text = nil
+        started = nil
+        focused = false
     }
 
     private func finish() {
