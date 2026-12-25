@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="1.6.3"
+VERSION="1.7.0"
 APP="${QUDELIX_APP_OUT:-../Qudelix.app}"
 APP_PARENT="$(dirname "$APP")"
 
@@ -65,6 +65,10 @@ trap 'rm -rf "$STAGE"' EXIT
 NEW="$STAGE/$(basename "$APP")"
 mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources"
 cp "$BIN" "$NEW/Contents/MacOS/QudelixBar"
+otool -l "$NEW/Contents/MacOS/QudelixBar" | awk '/LC_RPATH/ { f = 1 } f && /path/ { print $2; f = 0 }' \
+  | grep '/Xcode' | sort -u | while read -r extra; do
+  install_name_tool -delete_rpath "$extra" "$NEW/Contents/MacOS/QudelixBar"
+done || true
 if [[ -f AppIcon.icns ]]; then
   cp AppIcon.icns "$NEW/Contents/Resources/AppIcon.icns"
 else
