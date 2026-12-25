@@ -276,7 +276,7 @@ struct BarMessage: Equatable {
     private static let lineWidth: CGFloat = 320
 
     static func fitsTwoLines(_ text: String) -> Bool {
-        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let font = Face.barMeasure
         let height = (text as NSString).boundingRect(
             with: CGSize(width: lineWidth, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
             attributes: [.font: font]).height

@@ -142,8 +142,9 @@ enum SignalPath {
     static func shown(_ state: String) -> String {
         [("Soundstage inserted \u{2014} ", "Stage: "), (" active", ""), ("crossfeed (per band)", "banded crossfeed"),
          ("impulse response", "impulse"), ("loudness compensation", "loudness"), ("true-peak limiter", "limiter"),
-         ("dynamic bass", "bass guard"), ("that rate isn't observable from here", "it can't be seen")]
+         ("dynamic bass", "bass guard"), ("whether the source matched that rate isn't observable from here", "source match can't be seen")]
             .reduce(state) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+            .replacingOccurrences(of: "per-app EQ \\(([0-9]+) apps?\\)", with: "$1 app EQ", options: .regularExpression)
     }
 
     static func perAppLabel(_ count: Int) -> String {
@@ -305,7 +306,6 @@ struct SignalPathView: View {
                 .padding(.top, 1)
             Text(verbatim: SignalPath.shown(row.state))
                 .font(Face.note)
-                .minimumScaleFactor(0.85)
                 .lineLimit(tall ? 2 : 1)
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: tall)

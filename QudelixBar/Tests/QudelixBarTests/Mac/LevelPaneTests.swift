@@ -100,11 +100,12 @@ final class LevelPaneTests: XCTestCase {
                                          engineMode: .insert, stage: stage, impulseActive: true, perAppCount: 12,
                                          bassGuardActive: true))
         for row in rows where row.id == "app" || row.id == "mixer" {
-            let font = NSFont.systemFont(ofSize: 11 * 0.85)
+            let font = NSFont.systemFont(ofSize: 11)
             let height = (SignalPath.shown(row.state) as NSString).boundingRect(
                 with: CGSize(width: 305, height: CGFloat.greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
                 attributes: [.font: font]).height
-            XCTAssertLessThanOrEqual(height, ceil(font.ascender - font.descender + font.leading) * 2 + 1, row.state)
+            let line = ("A" as NSString).size(withAttributes: [.font: font]).height
+            XCTAssertLessThanOrEqual(height, line.rounded(.up) * 2, row.state)
         }
     }
 

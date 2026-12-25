@@ -97,6 +97,7 @@ enum Face {
     static let body = Font.system(size: 13)
     static let caption = Font.system(size: 12)
     static let note = Font.system(size: 11)
+    static let barMeasure = NSFont.systemFont(ofSize: 12, weight: .semibold)
     static let label = Font.system(size: 11, weight: .semibold, design: .monospaced)
     static let data = Font.system(size: 11, weight: .medium, design: .monospaced)
     static let region = Font.system(size: 11, weight: .heavy).width(.condensed)
