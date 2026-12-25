@@ -5,512 +5,391 @@ import UniformTypeIdentifiers
 struct StageView: View {
     @Binding var part: Int
     @EnvironmentObject var stageState: StageState
+    @Environment(\.inksDrained) private var drained
 
     init(part: Binding<Int> = .constant(0)) {
         _part = part
     }
 
+    private static let monoShort = "What is playing is mono. Width and Crossfeed have nothing to work with."
+    private static let monoLong = "What's playing right now is mono — identical left and right. Width and Crossfeed have "
+        + "nothing to work with; only Dialogue, Room and Balance can act. Try a stereo source (music, a film trailer) "
+        + "to hear the stage."
+    private static let switchHelp = "Applied on the Mac to whatever is playing, before it reaches the output — the 5K's own "
+        + "EQ stays untouched on the device. Works on the stereo mix: surround content stays downmixed, and sound doesn't "
+        + "track your head. Settings follow the current output device."
+    private static let turnsOn = " Moving it turns Soundstage on."
+
     var body: some View {
         let uid = stageState.outputUID
-        VStack(alignment: .leading, spacing: 10) {
-            if let notice = stageState.settingsNotice {
-                Text(verbatim: notice)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.cautionText)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            notices
+            header(uid)
+            StageArt(geometry: StageGeometry(stageState.stage))
+                .frame(height: 102)
+                .environment(\.inksDrained, drained || !stageState.stage.enabled)
+                .allowsHitTesting(false)
+            rooms(uid)
+            sliders(uid)
+            blocks(uid)
+            folds(uid)
+        }
+        .padding(.bottom, part == 0 ? 0 : 8)
+        .frame(width: Metric.width)
+        .padding(-PaneInset.host)
+    }
+
+    @ViewBuilder private var notices: some View {
+        let status = stageState.stage.enabled && !stageState.engine.isRunning ? stageState.engine.status : nil
+        if stageState.settingsNotice != nil || status != nil {
+            VStack(spacing: Metric.gap) {
+                if let notice = stageState.settingsNotice { NoteBlock(notice) }
+                if let status { NoteBlock(status) }
             }
-
-            HStack {
-                Toggle(isOn: Binding(
-                    get: { stageState.stage.enabled },
-                    set: { on in
-                        var s = stageState.stage
-                        s.enabled = on
-                        if on, !s.doesAnything { s = .music }
-                        stageState.setStage(s, editedFor: uid)
-                    })) {
-                    Text("Soundstage")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                Spacer()
-                Text(verbatim: deviceLabel)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            if stageState.stage.enabled, !stageState.engine.isRunning {
-                Text(verbatim: stageState.engine.status)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.cautionText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 8) {
-                presetButton("Music", .music, uid: uid)
-                presetButton("Movie", .movie, uid: uid)
-                presetButton("Theater", .theater, uid: uid)
-                if isCustom {
-                    Text("Custom")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-
-            VStack(spacing: 8) {
-                slider("Width", value: Binding(
-                    get: { stageState.stage.width },
-                    set: { v in mutate(uid) { $0.width = v.rounded() } }),
-                    in: 0...200, display: String(format: "%.0f %%", stageState.stage.width),
-                    help: "Side-channel level. Dialogue and bass stay centred; "
-                        + "ambience and score grow around them.")
-                slider("Crossfeed", value: Binding(
-                    get: { stageState.stage.crossfeed * 100 },
-                    set: { v in mutate(uid) { $0.crossfeed = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%", stageState.stage.crossfeed * 100),
-                    help: "Each ear hears a delayed, darkened copy of the other "
-                        + "channel — sound moves out of the middle of your head.")
-                slider("Dialogue", value: Binding(
-                    get: { stageState.stage.dialogue },
-                    set: { v in mutate(uid) { $0.dialogue = (v * 2).rounded() / 2 } }),
-                    in: 0...6, display: String(format: "+%.1f dB", stageState.stage.dialogue),
-                    help: "Presence lift on the centre channel only, so speech "
-                        + "cuts through without sharpening the whole mix.")
-                slider("Room", value: Binding(
-                    get: { stageState.stage.room * 100 },
-                    set: { v in mutate(uid) { $0.room = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%", stageState.stage.room * 100),
-                    help: "Sparse early reflections that suggest a room. "
-                        + "Subtle on purpose — more is not better.")
-                slider("Night", value: Binding(
-                    get: { stageState.stage.nightValue * 100 },
-                    set: { v in mutate(uid) { $0.night = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%",
-                                                 stageState.stage.nightValue * 100),
-                    help: "Evens out movie dynamics: quiet dialogue comes up, "
-                        + "explosions come down. Dialogue stays put.")
-            }
-            .opacity(stageState.stage.enabled ? 1 : 0.55)
-
-            if stageState.stage.crossfeed > 0 {
-                crossBandGroup(uid)
-                    .opacity(stageState.stage.enabled ? 1 : 0.55)
-            }
-
-            DisclosureGroup {
-                VStack(spacing: 8) {
-                    slider("Distance", value: Binding(
-                        get: { stageState.stage.distanceValue * 100 },
-                        set: { v in mutate(uid) { $0.distance = v.rounded() / 100 } }),
-                        in: 0...100, display: String(format: "%.0f %%",
-                                                     stageState.stage.distanceValue * 100),
-                        help: "Pushes the sources away from your head: the room's "
-                            + "first reflection arrives later, the direct sound "
-                            + "eases slightly.")
-                    slider("Span", value: Binding(
-                        get: { stageState.stage.spanValue * 100 },
-                        set: { v in mutate(uid) { $0.span = v.rounded() / 100 } }),
-                        in: 0...100, display: String(format: "%.0f %%",
-                                                     stageState.stage.spanValue * 100),
-                        help: "The virtual speaker angle the crossfeed simulates — "
-                            + "wider span, sources spread further apart.")
-                    slider("Center", value: Binding(
-                        get: { stageState.stage.centerValue },
-                        set: { v in mutate(uid) { $0.center = (v * 2).rounded() / 2 } }),
-                        in: -6...3, display: DisplayFormat.decibels(stageState.stage.centerValue),
-                        help: "Level of the centre image. Cramped stages are "
-                            + "usually centre-heavy — pull it back a little and "
-                            + "the sides get room to breathe.")
-                    slider("Size", value: Binding(
-                        get: { stageState.stage.sizeValue * 100 },
-                        set: { v in mutate(uid) { $0.size = v.rounded() / 100 } }),
-                        in: 0...100, display: String(format: "%.0f %%",
-                                                     stageState.stage.sizeValue * 100),
-                        help: "Scales the whole room — reflection distances and "
-                            + "the tail's decay paths.")
-                }
-                .padding(.top, 6)
-            } label: {
-                Text("Stage geometry")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-            .opacity(stageState.stage.enabled ? 1 : 0.55)
-
-            balanceSection(uid)
-                .opacity(stageState.stage.enabled ? 1 : 0.55)
-
-            limiterSection(uid)
-
-            loudnessSection(uid)
-
-            bassGuardSection(uid)
-            impulseSection(uid)
-
-            if stageState.stage.enabled, let corr = stageState.sourceCorrelation,
-               corr > 0.985 {
-                HStack(alignment: .top, spacing: 5) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .accessibilityHidden(true)
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.cautionText)
-                    Text("What's playing right now is mono — identical left and "
-                         + "right. Width and Crossfeed have nothing to work "
-                         + "with; only Dialogue, Room and Balance can act. Try "
-                         + "a stereo source (music, a film trailer) to hear the "
-                         + "stage.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            Text("Applied on the Mac to whatever is playing, before it reaches "
-                 + "the output — the 5K's own EQ stays untouched on the device. "
-                 + "Works on the stereo mix: surround content stays downmixed, "
-                 + "and sound doesn't track your head. Settings follow the "
-                 + "current output device.")
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Metric.margin)
+            .padding(.top, 8)
         }
     }
 
-    private var deviceLabel: String {
-        guard let name = stageState.outputName else { return "" }
-        return "for " + (name.count > 22 ? name.prefix(21) + "…" : name)
+    private func header(_ uid: String?) -> some View {
+        HStack(spacing: 12) {
+            BlockToggle(stageState.stage.enabled ? "Soundstage on" : "Soundstage off", isOn: Binding(
+                get: { stageState.stage.enabled },
+                set: { on in
+                    var next = stageState.stage
+                    next.enabled = on
+                    if on, !next.doesAnything { next = .music }
+                    stageState.setStage(next, editedFor: uid)
+                }), height: 28, spoken: "Soundstage")
+                .fixedSize()
+                .help(Self.switchHelp)
+            Spacer(minLength: 0)
+            Live(readings: stageState.readings) { note($0.sourceCorrelation) }
+        }
+        .padding(.horizontal, Metric.margin)
+        .padding(.top, 8)
+        .frame(height: 38, alignment: .top)
     }
 
-    private var isCustom: Bool {
-        stageState.stage.enabled && !stageState.stage.audiblyEquals(.music)
-            && !stageState.stage.audiblyEquals(.movie)
-            && !stageState.stage.audiblyEquals(.theater)
+    @ViewBuilder private func note(_ correlation: Double?) -> some View {
+        if stageState.stage.enabled, let correlation, correlation > 0.985 {
+            noteText(Self.monoShort, tone: .text).help(Self.monoLong)
+        } else if let name = stageState.outputName {
+            noteText("For " + name, tone: .muted).help(name)
+        }
+    }
+
+    private func noteText(_ text: String, tone: Tone) -> some View {
+        Text(verbatim: text)
+            .font(Face.note)
+            .foregroundStyle(tone)
+            .multilineTextAlignment(.trailing)
+            .lineLimit(2)
+            .frame(maxWidth: 236, alignment: .trailing)
+            .frame(height: 28)
+    }
+
+    private func rooms(_ uid: String?) -> some View {
+        let presets: [StageSettings] = [.music, .movie, .theater]
+        let matched = presets.firstIndex { stageState.stage.audiblyEquals($0) }
+        let custom = stageState.stage.enabled && matched == nil
+        var items = [(value: 0, label: "Music"), (value: 1, label: "Movie"), (value: 2, label: "Theater")]
+        if custom { items.append((value: 3, label: "Custom")) }
+        return Segment("Room preset", selection: Binding(
+            get: { matched ?? (custom ? 3 : -1) },
+            set: { chosen in
+                if presets.indices.contains(chosen) { stageState.setStage(presets[chosen], editedFor: uid) }
+            }), items: items, height: 32)
+            .padding(.horizontal, Metric.margin)
+            .padding(.top, 8)
+    }
+
+    private func sliders(_ uid: String?) -> some View {
+        VStack(spacing: 2) {
+            row("Width", percent(\.width, scale: 1, uid: uid) { $0.width = $1 }, 0...200, origin: 100,
+                help: "Side-channel level. Dialogue and bass stay centred; ambience and score grow around them.")
+            row("Crossfeed", percent(\.crossfeed, uid: uid) { $0.crossfeed = $1 }, 0...100,
+                help: "Each ear hears a delayed, darkened copy of the other channel — sound moves out of the middle of your head.")
+            row("Dialogue", Binding(get: { stageState.stage.dialogue },
+                                    set: { v in mutate(uid) { $0.dialogue = (v * 2).rounded() / 2 } }),
+                0...6, step: 0.5, unit: "dB",
+                help: "Presence lift on the centre channel only, so speech cuts through without sharpening the whole mix.",
+                format: { Num.signed($0) })
+            row("Room", percent(\.room, uid: uid) { $0.room = $1 }, 0...100,
+                help: "Sparse early reflections that suggest a room. Subtle on purpose — more is not better.")
+            row("Night", percent(\.nightValue, uid: uid) { $0.night = $1 }, 0...100,
+                help: "Evens out movie dynamics: quiet dialogue comes up, explosions come down. Dialogue stays put.")
+        }
+        .padding(.horizontal, Metric.margin)
+        .padding(.top, 6)
+    }
+
+    private func toggle(_ read: KeyPath<StageSettings, Bool>, uid: String?,
+                        write: @escaping (inout StageSettings, Bool) -> Void) -> Binding<Bool> {
+        Binding(get: { stageState.stage[keyPath: read] },
+                set: { on in
+                    var next = stageState.stage
+                    write(&next, on)
+                    stageState.setStage(next, editedFor: uid)
+                })
+    }
+
+    private func blocks(_ uid: String?) -> some View {
+        HStack(spacing: Metric.gap) {
+            limiterBlock(uid)
+            loudnessBlock(uid)
+            bassGuardBlock(uid)
+        }
+        .padding(.horizontal, Metric.margin)
+        .padding(.top, 8)
+    }
+
+    private func limiterBlock(_ uid: String?) -> some View {
+        StageBlock(title: "LIMITER", spoken: "True-peak limiter",
+                   isOn: toggle(\.limiterValue, uid: uid) { $0.limiter = $1 }, available: stageState.stage.enabled) {
+            Text(verbatim: "\u{2212}1 dBTP").font(Face.data).foregroundStyle(Tone.muted)
+        }
+        .help(limiterNote)
+    }
+
+    private func loudnessBlock(_ uid: String?) -> some View {
+        StageBlock(title: "LOUDNESS", spoken: "Loudness",
+                   isOn: toggle(\.loudnessValue, uid: uid) { $0.loudness = $1 }, available: stageState.stage.enabled) {
+            if stageState.stage.loudnessValue {
+                strength("Loudness strength", percent(\.loudnessStrengthValue, uid: uid) { $0.loudnessStrength = $1 },
+                         help: "Scales the whole contour. 100 % is the full correction the estimated level asks for.")
+                if stageState.stage.enabled {
+                    Live(readings: stageState.readings) { values in
+                        let db = values.loudnessShelfDb
+                        StageAmount(title: "Loudness amount",
+                                    shown: db > 0.05 ? String(format: "+%.1f dB", db) : "flat",
+                                    spoken: db > 0.05 ? String(format: "+%.1f dB bass", db) : "flat")
+                    }
+                }
+            }
+        }
+        .modifier(LiveHelp(readings: stageState.readings) { loudnessNote($0) })
+    }
+
+    private func bassGuardBlock(_ uid: String?) -> some View {
+        StageBlock(title: "DYNAMIC BASS", spoken: "Dynamic bass",
+                   isOn: toggle(\.bassGuardValue, uid: uid) { $0.bassGuard = $1 }, available: stageState.stage.enabled) {
+            if stageState.stage.bassGuardValue {
+                strength("Dynamic bass strength", percent(\.bassGuardStrengthValue, uid: uid) { $0.bassGuardStrength = $1 },
+                         help: "Scales the ceiling: at 100 % the loudest passages can lose the whole boost the 5K is adding, "
+                            + "at 50 % half of it.")
+                if stageState.stage.enabled {
+                    Live(readings: stageState.readings) { bassGuardAmount($0) }
+                }
+            }
+        }
+        .modifier(LiveHelp(readings: stageState.readings) { bassGuardNote($0) })
+    }
+
+    private func strength(_ title: String, _ value: Binding<Double>, help: String) -> some View {
+        InkSlider(title: title, value: value, range: 0...100, step: 1, small: true, format: { Num.plain($0, 0) + " %" })
+            .frame(height: 16)
+            .help(stageState.stage.enabled ? help : help + Self.turnsOn)
+    }
+
+    private func bassGuardAmount(_ values: StageReadings.Values) -> StageAmount {
+        if values.bassGuardBoostDb <= StagePolicy.bassGuardInertDb {
+            return StageAmount(title: "Dynamic bass cut", shown: "–", spoken: "Nothing to guard")
+        }
+        let reduction = values.bassGuardGainReductionDb
+        let ceiling = String(format: "up to \u{2212}%.1f dB", values.bassGuardCeilingDb)
+        let help = String(format: "The deepest cut the guard may make, measured off the 5K's own curve: it peaks at "
+                          + "+%.1f dB below 200 Hz, and the Strength slider scales what that buys.", values.bassGuardBoostDb)
+        return StageAmount(title: "Dynamic bass cut",
+                           shown: reduction > 0.1 ? String(format: "\u{2212}%.1f dB", reduction) : "idle",
+                           spoken: reduction > 0.1 ? String(format: "\u{2212}%.1f dB, %@", reduction, ceiling) : "idle, " + ceiling,
+                           help: ceiling + ". " + help)
+    }
+
+    private func folds(_ uid: String?) -> some View {
+        VStack(spacing: 0) {
+            Fold(title: "Crossfeed by band", summary: bandsSummary, isOpen: open(1)) { bands(uid) }
+                .background { if part == 1 { RevealOnOpen() } }
+                .help("Scales Crossfeed separately below 800 Hz, between 800 Hz and 4 kHz, and above 4 kHz.")
+            Fold(title: "Geometry", summary: geometrySummary, isOpen: open(2)) { geometry(uid) }
+                .background { if part == 2 { RevealOnOpen() } }
+                .help("Stage geometry")
+            Fold(title: "Balance", summary: balanceSummary, isOpen: open(3)) { balance(uid) }
+                .background { if part == 3 { RevealOnOpen() } }
+            Fold(title: "Impulse response", summary: impulseSummary, isOpen: open(4)) { impulse(uid) }
+                .background { if part == 4 { RevealOnOpen() } }
+                .help("Convolves the Mac's output with a WAV, AIFF or CAF response of your own. No added latency.")
+        }
+        .padding(.horizontal, Metric.margin)
+        .padding(.top, 8)
+    }
+
+    private var bandsSummary: String {
+        let trims = [stageState.stage.crossLowTrimValue, stageState.stage.crossMidTrimValue, stageState.stage.crossHighTrimValue]
+        if Set(trims).count == 1 { return "Even" }
+        return trims.map { Num.plain($0 * 100, 0) }.joined(separator: " / ") + " %"
+    }
+
+    private var geometrySummary: String {
+        "Distance \(Num.percent(stageState.stage.distanceValue)), span \(Num.percent(stageState.stage.spanValue))"
+    }
+
+    private var balanceSummary: String {
+        let level = stageState.stage.balanceDbValue, time = stageState.stage.alignMsValue
+        var parts: [String] = []
+        if level != 0 { parts.append(Self.levelText(level)) }
+        if time != 0 { parts.append(Self.timeText(time)) }
+        return parts.isEmpty ? "Centred" : parts.joined(separator: ", ")
+    }
+
+    private var impulseSummary: String {
+        if let problem = stageState.impulseProblem { return problem }
+        guard stageState.stage.hasImpulse, let info = stageState.impulseInfo else { return "None" }
+        return info.displayName
+    }
+
+    private func bands(_ uid: String?) -> some View {
+        let idle = stageState.stage.crossfeed <= 0
+        return VStack(alignment: .leading, spacing: 2) {
+            row("Low crossfeed", percent(\.crossLowTrimValue, uid: uid) { $0.crossLowTrim = $1 }, 0...100,
+                help: "Below 800 Hz.", muted: idle)
+            row("Mid crossfeed", percent(\.crossMidTrimValue, uid: uid) { $0.crossMidTrim = $1 }, 0...100,
+                help: "800 Hz to 4 kHz.", muted: idle)
+            row("High crossfeed", percent(\.crossHighTrimValue, uid: uid) { $0.crossHighTrim = $1 }, 0...100,
+                help: "Above 4 kHz.", muted: idle)
+            caption("Each of these scales the Crossfeed amount inside one range. 100 % everywhere is the plain Crossfeed above.")
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func geometry(_ uid: String?) -> some View {
+        VStack(spacing: 2) {
+            row("Distance", percent(\.distanceValue, uid: uid) { $0.distance = $1 }, 0...100,
+                help: "Pushes the sources away from your head: the room's first reflection arrives later, the direct sound "
+                    + "eases slightly.")
+            row("Span", percent(\.spanValue, uid: uid) { $0.span = $1 }, 0...100,
+                help: "The virtual speaker angle the crossfeed simulates — wider span, sources spread further apart.")
+            row("Center", Binding(get: { stageState.stage.centerValue },
+                                  set: { v in mutate(uid) { $0.center = (v * 2).rounded() / 2 } }),
+                -6...3, step: 0.5, unit: "dB",
+                help: "Level of the centre image. Cramped stages are usually centre-heavy — pull it back a little and the "
+                    + "sides get room to breathe.",
+                format: { Num.signed($0) })
+            row("Size", percent(\.sizeValue, uid: uid) { $0.size = $1 }, 0...100,
+                help: "Scales the whole room — reflection distances and the tail's decay paths.")
+        }
+        .padding(.bottom, 8)
+    }
+
+    private static func levelText(_ value: Double) -> String {
+        if value == 0 { return "centred" }
+        return String(format: "%@ +%.1f dB", value > 0 ? "R" : "L", abs(value))
+    }
+
+    private static func timeText(_ value: Double) -> String {
+        if value == 0 { return "aligned" }
+        return String(format: "%@ +%.2f ms", value > 0 ? "R" : "L", abs(value))
+    }
+
+    private func balance(_ uid: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            balanceRow("Level", Binding(get: { stageState.stage.balanceDbValue },
+                                        set: { v in mutate(uid) { $0.balanceDb = (v * 10).rounded() / 10 } }),
+                       -3...3, step: 0.1,
+                       help: "Level difference between the two sides. Half of it goes to each side, so the balance changes "
+                            + "and the volume does not.",
+                       format: Self.levelText) { mutate(uid) { $0.balanceDb = 0 } }
+            balanceRow("Time", Binding(get: { stageState.stage.alignMsValue },
+                                       set: { v in mutate(uid) { $0.alignMs = (v * 100).rounded() / 100 } }),
+                       -0.5...0.5, step: 0.01,
+                       help: "Arrival-time difference between the two sides — the side shown is the one held back.",
+                       format: Self.timeText) { mutate(uid) { $0.alignMs = 0 } }
+            caption("For a real mismatch between the two sides: a pair that has drifted apart, or one ear that hears less "
+                    + "than the other. It acts on mono content too.")
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func balanceRow(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, step: Double,
+                            help: String, format: @escaping (Double) -> String,
+                            clear: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            row(title, value, range, step: step, reset: 0, unit: "", labelWidth: 48, valueWidth: 88, help: help, format: format)
+            BlockButton("Reset", height: 20, spoken: "Reset \(title)", action: clear)
+                .help("Reset \(title)")
+        }
+    }
+
+    private func impulse(_ uid: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                BlockButton(stageState.stage.hasImpulse ? "Replace…" : "Choose…") { chooseImpulse(uid) }
+                    .disabled(!stageState.stage.enabled || stageState.impulseBusy)
+                if stageState.stage.hasImpulse {
+                    BlockButton("Remove") { stageState.removeImpulse(editedFor: uid) }
+                        .disabled(!stageState.stage.enabled)
+                }
+                if stageState.impulseBusy { BusyMark() }
+                Spacer(minLength: 0)
+            }
+            if stageState.stage.hasImpulse, let info = stageState.impulseInfo {
+                Text(verbatim: impulseDetail(info))
+                    .font(Face.data)
+                    .foregroundStyle(Tone.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if stageState.stage.hasImpulse {
+                StageRow(title: "Mix", value: Binding(
+                    get: { stageState.stage.impulseMixValue * 100 },
+                    set: { v in stageState.setImpulseMix(v.rounded() / 100, editedFor: uid) }),
+                    range: 0...100, muted: !stageState.stage.enabled,
+                    help: "How much of the convolved signal is blended with the dry one. 100 % is the response alone.")
+            }
+            if let problem = stageState.impulseProblem {
+                Text(verbatim: problem)
+                    .font(Face.caption)
+                    .foregroundStyle(Tone.sealText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            caption(impulseNote)
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(Face.note)
+            .foregroundStyle(Tone.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func open(_ number: Int) -> Binding<Bool> {
+        Binding(get: { part == number }, set: { part = $0 ? number : 0 })
+    }
+
+    private func percent(_ read: KeyPath<StageSettings, Double>, scale: Double = 100, uid: String?,
+                         write: @escaping (inout StageSettings, Double) -> Void) -> Binding<Double> {
+        Binding(get: { stageState.stage[keyPath: read] * scale },
+                set: { v in mutate(uid) { write(&$0, v.rounded() / scale) } })
+    }
+
+    private func row(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, step: Double = 1,
+                     origin: Double = 0, reset: Double? = nil, unit: String = "%", labelWidth: CGFloat = 96,
+                     valueWidth: CGFloat = 72, help: String, muted: Bool = false,
+                     format: @escaping (Double) -> String = { Num.plain($0, 0) }) -> StageRow {
+        let off = !stageState.stage.enabled
+        return StageRow(title: title, value: value, range: range, step: step, origin: origin, reset: reset, unit: unit,
+                        muted: off || muted, help: off ? help + Self.turnsOn : help,
+                        labelWidth: labelWidth, valueWidth: valueWidth, format: format)
     }
 
     private func mutate(_ uid: String?, _ change: (inout StageSettings) -> Void) {
-        var s = stageState.stage
-        change(&s)
-        s.enabled = true
-        stageState.setStage(s, editedFor: uid)
-    }
-
-    private func presetButton(_ label: String, _ preset: StageSettings,
-                              uid: String?) -> some View {
-        Button(label) {
-            stageState.setStage(preset, editedFor: uid)
-        }
-        .controlSize(.small)
-        .buttonStyle(.bordered)
-        .tint(stageState.stage.audiblyEquals(preset) ? Color.accentColor : nil)
-    }
-
-    private func crossBandGroup(_ uid: String?) -> some View {
-        DisclosureGroup {
-            VStack(spacing: 8) {
-                slider("Low", value: Binding(
-                    get: { stageState.stage.crossLowTrimValue * 100 },
-                    set: { v in mutate(uid) { $0.crossLowTrim = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%",
-                                                 stageState.stage.crossLowTrimValue * 100),
-                    help: "Below 800 Hz.")
-                slider("Mid", value: Binding(
-                    get: { stageState.stage.crossMidTrimValue * 100 },
-                    set: { v in mutate(uid) { $0.crossMidTrim = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%",
-                                                 stageState.stage.crossMidTrimValue * 100),
-                    help: "800 Hz to 4 kHz.")
-                slider("High", value: Binding(
-                    get: { stageState.stage.crossHighTrimValue * 100 },
-                    set: { v in mutate(uid) { $0.crossHighTrim = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%",
-                                                 stageState.stage.crossHighTrimValue * 100),
-                    help: "Above 4 kHz.")
-                Text("Each of these scales the Crossfeed amount inside one "
-                     + "range. 100 % everywhere is the plain Crossfeed above.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.top, 6)
-        } label: {
-            HStack(spacing: 5) {
-                Text("Crossfeed by band")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                if bandTrimsActive {
-                    Text(String(format: "%.0f / %.0f / %.0f %%",
-                                stageState.stage.crossLowTrimValue * 100,
-                                stageState.stage.crossMidTrimValue * 100,
-                                stageState.stage.crossHighTrimValue * 100))
-                        .font(.system(size: 10).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .help("Scales Crossfeed separately below 800 Hz, between 800 Hz "
-                  + "and 4 kHz, and above 4 kHz.")
-        }
-    }
-
-    private var bandTrimsActive: Bool {
-        stageState.stage.crossLowTrimValue != 1
-            || stageState.stage.crossMidTrimValue != 1
-            || stageState.stage.crossHighTrimValue != 1
-    }
-
-    private func balanceSection(_ uid: String?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Balance")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-            slider("Level", value: Binding(
-                get: { stageState.stage.balanceDbValue },
-                set: { v in mutate(uid) { $0.balanceDb = (v * 10).rounded() / 10 } }),
-                in: -3...3, display: levelDisplay,
-                help: "Level difference between the two sides. Half of it goes "
-                    + "to each side, so the balance changes and the volume "
-                    + "does not.",
-                valueWidth: 74,
-                reset: { mutate(uid) { $0.balanceDb = 0 } })
-            slider("Time", value: Binding(
-                get: { stageState.stage.alignMsValue },
-                set: { v in mutate(uid) { $0.alignMs = (v * 100).rounded() / 100 } }),
-                in: -0.5...0.5, display: timeDisplay,
-                help: "Arrival-time difference between the two sides — the side "
-                    + "shown is the one held back.",
-                valueWidth: 74,
-                reset: { mutate(uid) { $0.alignMs = 0 } })
-            Text("For a real mismatch between the two sides: a pair that has "
-                 + "drifted apart, or one ear that hears less than the other. "
-                 + "It acts on mono content too.")
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func limiterSection(_ uid: String?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(isOn: Binding(
-                get: { stageState.stage.limiterValue },
-                set: { on in
-                    var s = stageState.stage
-                    s.limiter = on
-                    stageState.setStage(s, editedFor: uid)
-                })) {
-                Text("True-peak limiter")
-                    .font(.system(size: 11, weight: .medium))
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .disabled(!stageState.stage.enabled)
-            Text(limiterNote)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .opacity(stageState.stage.enabled ? 1 : 0.55)
-    }
-
-    private func loudnessSection(_ uid: String?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Toggle(isOn: Binding(
-                    get: { stageState.stage.loudnessValue },
-                    set: { on in
-                        var s = stageState.stage
-                        s.loudness = on
-                        stageState.setStage(s, editedFor: uid)
-                    })) {
-                    Text("Loudness")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .disabled(!stageState.stage.enabled)
-                Spacer()
-                if stageState.stage.enabled, stageState.stage.loudnessValue {
-                    Text(loudnessAmount)
-                        .font(.system(size: 10).monospacedDigit())
-                        .foregroundStyle(stageState.loudnessShelfDb > 0.05
-                                         ? AnyShapeStyle(.secondary)
-                                         : AnyShapeStyle(.tertiary))
-                }
-            }
-            if stageState.stage.loudnessValue {
-                slider("Strength", value: Binding(
-                    get: { stageState.stage.loudnessStrengthValue * 100 },
-                    set: { v in mutate(uid) { $0.loudnessStrength = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%",
-                                                 stageState.stage.loudnessStrengthValue * 100),
-                    help: "Scales the whole contour. 100 % is the full "
-                        + "correction the estimated level asks for.")
-            }
-            Text(loudnessNote)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .opacity(stageState.stage.enabled ? 1 : 0.55)
-    }
-
-    private func bassGuardSection(_ uid: String?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Toggle(isOn: Binding(
-                    get: { stageState.stage.bassGuardValue },
-                    set: { on in
-                        var s = stageState.stage
-                        s.bassGuard = on
-                        stageState.setStage(s, editedFor: uid)
-                    })) {
-                    Text("Dynamic bass")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .disabled(!stageState.stage.enabled)
-                Spacer()
-                if stageState.stage.enabled, stageState.stage.bassGuardValue,
-                   !stageState.bassGuardInert {
-                    Text(bassGuardAmount)
-                        .font(.system(size: 10).monospacedDigit())
-                        .foregroundStyle(stageState.bassGuardGainReductionDb > 0.1
-                                         ? AnyShapeStyle(.orange)
-                                         : AnyShapeStyle(.tertiary))
-                        .help(bassGuardCeilingHelp)
-                }
-            }
-            if stageState.stage.bassGuardValue {
-                slider("Strength", value: Binding(
-                    get: { stageState.stage.bassGuardStrengthValue * 100 },
-                    set: { v in mutate(uid) { $0.bassGuardStrength = v.rounded() / 100 } }),
-                    in: 0...100, display: String(format: "%.0f %%",
-                                                 stageState.stage.bassGuardStrengthValue * 100),
-                    help: "Scales the ceiling: at 100 % the loudest passages "
-                        + "can lose the whole boost the 5K is adding, at 50 % "
-                        + "half of it.")
-            }
-            Text(bassGuardNote)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .opacity(stageState.stage.enabled ? 1 : 0.55)
-    }
-
-    private func impulseSection(_ uid: String?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DisclosureGroup {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Button(stageState.stage.hasImpulse ? "Replace…" : "Choose…") {
-                            chooseImpulse(uid)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(!stageState.stage.enabled || stageState.impulseBusy)
-                        if stageState.stage.hasImpulse {
-                            Button("Remove") { stageState.removeImpulse(editedFor: uid) }
-                                .buttonStyle(.borderless)
-                                .controlSize(.small)
-                                .disabled(!stageState.stage.enabled)
-                        }
-                        Spacer()
-                    }
-
-                    if stageState.stage.hasImpulse, let info = stageState.impulseInfo {
-                        Text(verbatim: impulseDetail(info))
-                            .font(.system(size: 9).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-
-                    if stageState.stage.hasImpulse {
-                        slider("Mix", value: Binding(
-                            get: { stageState.stage.impulseMixValue * 100 },
-                            set: { v in
-                                stageState.setImpulseMix(v.rounded() / 100,
-                                                         editedFor: uid)
-                            }),
-                            in: 0...100, display: String(format: "%.0f %%",
-                                                         stageState.stage.impulseMixValue * 100),
-                            help: "How much of the convolved signal is blended "
-                                + "with the dry one. 100 % is the response alone.")
-                    }
-
-                    Text(impulseNote)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.top, 6)
-            } label: {
-                HStack(spacing: 5) {
-                    Text("Impulse response")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    if let info = stageState.impulseInfo, stageState.stage.hasImpulse {
-                        Text(verbatim: info.displayName)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                .help("Convolves the Mac's output with a WAV, AIFF or CAF "
-                      + "response of your own. No added latency.")
-            }
-
-            if let problem = stageState.impulseProblem {
-                HStack(alignment: .top, spacing: 5) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .accessibilityHidden(true)
-                        .font(.system(size: 10))
-                        .foregroundStyle(Color.cautionText)
-                    Text(verbatim: problem)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .opacity(stageState.stage.enabled ? 1 : 0.55)
-    }
-
-    private var bassGuardCeilingHelp: String {
-        String(format: "The deepest cut the guard may make, measured off the "
-               + "5K's own curve: it peaks at +%.1f dB below 200 Hz, and the "
-               + "Strength slider scales what that buys.",
-               stageState.bassGuardBoostDb)
-    }
-
-    private var bassGuardAmount: String {
-        let gr = stageState.bassGuardGainReductionDb
-        if gr > 0.1 { return String(format: "\u{2212}%.1f dB", gr) }
-        return String(format: "up to \u{2212}%.1f dB", stageState.bassGuardCeilingDb)
-    }
-
-    private var bassGuardNote: String {
-        guard stageState.stage.enabled else {
-            return "Soundstage is off — moving a control turns it on. With the stage off "
-                + "this app is not in the audio path at all, so it has "
-                + "nothing to ease."
-        }
-        let what = "Eases the low band on loud passages only, here on the Mac "
-            + "and ahead of the bass the 5K's EQ adds after us — so quiet "
-            + "passages keep the whole boost and the loudest ones stop asking "
-            + "the driver for all of it at once."
-        guard stageState.stage.bassGuardValue else { return what }
-        if stageState.bassGuardInert {
-            return "Nothing to guard — the 5K's curve boosts no bass, so this "
-                + "stands down rather than shaving a band nobody lifted."
-        }
-        return what
+        var next = stageState.stage
+        change(&next)
+        next.enabled = true
+        stageState.setStage(next, editedFor: uid)
     }
 
     private func chooseImpulse(_ uid: String?) {
@@ -537,8 +416,7 @@ struct StageView: View {
                      info.channels == 1 ? "mono — both ears" : "stereo — one per side",
                      String(format: "%g kHz file", info.sourceRate / 1000)]
         if case .ready(_, let partitions, _, let hop, let rate) = stageState.impulseStatus {
-            parts.append(String(format: "%d × %d at %g kHz", partitions, hop,
-                                rate / 1000))
+            parts.append(String(format: "%d × %d at %g kHz", partitions, hop, rate / 1000))
         }
         return parts.joined(separator: " · ")
     }
@@ -558,12 +436,25 @@ struct StageView: View {
             + String(format: "%.0f seconds.", ImpulseLimits.maxSeconds)
     }
 
-    private var loudnessAmount: String {
-        let db = stageState.loudnessShelfDb
-        return db > 0.05 ? String(format: "+%.1f dB bass", db) : "flat"
+    private func bassGuardNote(_ values: StageReadings.Values) -> String {
+        guard stageState.stage.enabled else {
+            return "Soundstage is off — moving a control turns it on. With the stage off "
+                + "this app is not in the audio path at all, so it has "
+                + "nothing to ease."
+        }
+        let what = "Eases the low band on loud passages only, here on the Mac "
+            + "and ahead of the bass the 5K's EQ adds after us — so quiet "
+            + "passages keep the whole boost and the loudest ones stop asking "
+            + "the driver for all of it at once."
+        guard stageState.stage.bassGuardValue else { return what }
+        if values.bassGuardBoostDb <= StagePolicy.bassGuardInertDb {
+            return "Nothing to guard — the 5K's curve boosts no bass, so this "
+                + "stands down rather than shaving a band nobody lifted."
+        }
+        return what
     }
 
-    private var loudnessNote: String {
+    private func loudnessNote(_ values: StageReadings.Values) -> String {
         guard stageState.stage.enabled else {
             return "Soundstage is off — moving a control turns it on. With the stage off "
                 + "this app is not in the audio path at all, so it has "
@@ -575,12 +466,12 @@ struct StageView: View {
                           + "below the %.0f dB reference, and eases off as "
                           + "you turn up.", EarLevel.referenceDb)
         guard stageState.engine.isRunning else { return what }
-        if stageState.earAnchor == nil {
+        if values.earAnchor == nil {
             return what + " Holding flat for now: it rests on the estimate "
                 + "in the Level pane, and this output offers no volume "
                 + "reading to anchor one."
         }
-        if stageState.earLevelAverageDb == nil {
+        if values.earLevelAverageDb == nil {
             return what + " Holding flat until the estimate in the Level "
                 + "pane settles — it averages about half a minute of "
                 + "playback, so the shelf follows the listening level "
@@ -614,48 +505,5 @@ struct StageView: View {
 
     private var limiterLatencyMs: Double {
         Double(StageProcessor.limLookahead) / limiterRateHz * 1000
-    }
-
-    private var levelDisplay: String {
-        let v = stageState.stage.balanceDbValue
-        if v == 0 { return "centred" }
-        return String(format: "%@ +%.1f dB", v > 0 ? "R" : "L", abs(v))
-    }
-
-    private var timeDisplay: String {
-        let v = stageState.stage.alignMsValue
-        if v == 0 { return "aligned" }
-        return String(format: "%@ +%.2f ms", v > 0 ? "R" : "L", abs(v))
-    }
-
-    private func slider(_ label: String, value: Binding<Double>,
-                        in range: ClosedRange<Double>, display: String,
-                        help: String, valueWidth: CGFloat = 56,
-                        reset: (() -> Void)? = nil) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .frame(width: 62, alignment: .leading)
-            Slider(value: value, in: range)
-                .controlSize(.small)
-                .accessibilityLabel(label)
-                .accessibilityValue(display)
-            Text(display)
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: valueWidth, alignment: .trailing)
-            if let reset {
-                Button(action: reset) {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 9))
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .accessibilityLabel("Reset \(label)")
-                .help("Reset \(label)")
-            }
-        }
-        .help(help)
     }
 }
