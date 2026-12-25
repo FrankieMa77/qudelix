@@ -58,6 +58,8 @@ protocol TuneHost: AnyObject {
     var userBands: [QxEqBandValue] { get }
     var userPreGain: Double { get }
     var byEarSessionActive: Bool { get }
+    var onReadback: (([QxEqBandValue], Double) -> Void)? { get set }
+    var onBaseEvent: ((EqBaseEvent) -> Void)? { get set }
 
     func setByEarSessionActive(_ active: Bool)
     func beginEqSession()

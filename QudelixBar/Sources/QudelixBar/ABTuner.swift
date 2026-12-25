@@ -7,6 +7,7 @@ enum SessionInterruption: Equatable {
     case eqModeChanged
     case playerStopped
     case outputChanged
+    case curveReplaced
 
     var reason: String {
         switch self {
@@ -16,6 +17,7 @@ enum SessionInterruption: Equatable {
         case .eqModeChanged: return "the device changed EQ mode"
         case .playerStopped: return "the tone player stopped"
         case .outputChanged: return "sound moved to another output device"
+        case .curveReplaced: return "another curve arrived from the 5K and was left as it is"
         }
     }
 }
@@ -74,6 +76,9 @@ final class ABTuner: ObservableObject {
     private var preGainA: Double = 0
     private var preGainB: Double = 0
     private var devicePreGain: Double = 0
+    private var onDevice: [QxEqBandValue] = []
+    private var ours = SessionCurves()
+    private var watch: SessionWatch?
     private var highIsA = true
     private var chance: Chance = .real
 
@@ -153,6 +158,9 @@ final class ABTuner: ObservableObject {
 
         note = nil
         self.chance = chance
+        ours = SessionCurves()
+        ours.note(c.bands)
+        ours.note(preGain: c.preGain)
         c.beginEqSession()
         c.beginUndoStep("by-ear tuning")
         baseline = c.bands
@@ -177,7 +185,17 @@ final class ABTuner: ObservableObject {
         trialsTotal = queue.count
 
         devicePreGain = baselinePreGain
+        onDevice = baseline
+        ours.note(baseline)
+        ours.note(preGain: baselinePreGain)
         c.setByEarSessionActive(true)
+        watch = SessionWatch.attach(c,
+                                    readBack: { [weak self, weak c] in
+                                        if let c { self?.curveRead(c) }
+                                    },
+                                    slotChanged: { [weak self, weak c] in
+                                        if let c { self?.giveWay(c) }
+                                    })
         phase = .running
         nextTrial(c)
     }
@@ -188,8 +206,29 @@ final class ABTuner: ObservableObject {
     }
 
     private func endSession(_ c: TuneHost) {
+        watch?.detach()
+        watch = nil
         c.setByEarSessionActive(false)
         phase = .idle
+    }
+
+    private func curveRead(_ c: TuneHost) {
+        guard phase != .idle, c.byEarSessionActive, c.eqGroup == sessionGroup else { return }
+        guard ours.explains(c.bands, preGain: c.preGain) else {
+            giveWay(c)
+            return
+        }
+        guard !SessionCurves.same(c.bands, onDevice)
+                || !SessionCurves.same(preGain: c.preGain, devicePreGain) else { return }
+        let wanted = devicePreGain
+        devicePreGain = c.preGain
+        push(onDevice, preGain: wanted, to: c)
+    }
+
+    private func giveWay(_ c: TuneHost) {
+        guard phase != .idle, c.byEarSessionActive else { return }
+        endSession(c)
+        note = "Comparison stopped \u{2014} \(SessionInterruption.curveReplaced.reason)."
     }
 
     func abandon(_ c: TuneHost) {
@@ -375,6 +414,8 @@ final class ABTuner: ObservableObject {
     }
 
     private func apply(_ bands: [QxEqBandValue], to c: TuneHost) {
+        onDevice = bands
+        ours.note(bands)
         for (i, b) in bands.enumerated() where i < c.bandCount {
             c.updateBand(i, b, persistToFlash: false, recordUndo: false, force: false)
         }
@@ -400,5 +441,6 @@ final class ABTuner: ObservableObject {
         guard abs(db - devicePreGain) >= 0.05 else { return }
         c.setPreGain(db, persistToFlash: false, recordUndo: false, force: false)
         devicePreGain = db
+        ours.note(preGain: db)
     }
 }

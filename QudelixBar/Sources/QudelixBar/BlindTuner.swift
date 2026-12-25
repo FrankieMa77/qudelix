@@ -309,6 +309,8 @@ final class BlindTuner: ObservableObject {
 
     private var onDevice: [QxEqBandValue] = []
     private var devicePreGain: Double = 0
+    private var ours = SessionCurves()
+    private var watch: SessionWatch?
     private var curveA: [QxEqBandValue] = []
     private var curveB: [QxEqBandValue] = []
     private var preGainA: Double = 0
@@ -486,6 +488,9 @@ final class BlindTuner: ObservableObject {
         note = nil
         self.mode = mode
         self.chance = chance
+        ours = SessionCurves()
+        ours.note(c.bands)
+        ours.note(preGain: c.preGain)
         c.beginEqSession()
         c.beginUndoStep(mode == .bypass ? "blind check" : "by-ear shaping")
         baseline = c.bands
@@ -493,6 +498,8 @@ final class BlindTuner: ObservableObject {
         sessionGroup = c.eqGroup
         onDevice = baseline
         devicePreGain = baselinePreGain
+        ours.note(baseline)
+        ours.note(preGain: baselinePreGain)
         values = [:]; summary = ""; resultBands = []
         sameTrials = 0; sameGuesses = 0; skippedTrials = 0; trialsDone = 0
         preferredEQ = 0; preferredFlat = 0; noPreference = 0
@@ -516,6 +523,7 @@ final class BlindTuner: ObservableObject {
             trialsTotal = r.trialsTotal
             phase = .running
             c.setByEarSessionActive(true)
+            observe(c)
             publish(r)
             presentTrial(c)
         case .trim:
@@ -529,6 +537,7 @@ final class BlindTuner: ObservableObject {
             trialsTotal = Self.bypassTrials
             phase = .running
             c.setByEarSessionActive(true)
+            observe(c)
             presentBypassTrial(c)
         }
     }
@@ -540,6 +549,9 @@ final class BlindTuner: ObservableObject {
         note = nil
         mode = .trim
         self.chance = chance
+        ours = SessionCurves()
+        ours.note(c.bands)
+        ours.note(preGain: c.preGain)
         c.beginEqSession()
         c.beginUndoStep("trim check")
         baseline = c.userBands
@@ -547,6 +559,10 @@ final class BlindTuner: ObservableObject {
         sessionGroup = c.eqGroup
         onDevice = c.bands
         devicePreGain = c.preGain
+        ours.note(onDevice)
+        ours.note(preGain: devicePreGain)
+        ours.note(baseline)
+        ours.note(preGain: baselinePreGain)
         frozenTrim = trim.clamped().rounded()
         let solved = ReferenceFollower.solve(
             base: baseline, basePreGain: baselinePreGain,
@@ -565,6 +581,7 @@ final class BlindTuner: ObservableObject {
         phase = .running
         DebugLog.shared.log("trim blind: start gains=" + Self.gainsText(frozenTrim))
         c.setByEarSessionActive(true)
+        observe(c)
         presentTrimTrial(c)
     }
 
@@ -589,8 +606,46 @@ final class BlindTuner: ObservableObject {
     }
 
     private func endSession(_ c: TuneHost) {
+        watch?.detach()
+        watch = nil
         c.setByEarSessionActive(false)
         phase = .idle
+    }
+
+    private func observe(_ c: TuneHost) {
+        watch = SessionWatch.attach(c,
+                                    readBack: { [weak self, weak c] in
+                                        if let c { self?.curveRead(c) }
+                                    },
+                                    slotChanged: { [weak self, weak c] in
+                                        if let c { self?.giveWay(c) }
+                                    })
+    }
+
+    private func curveRead(_ c: TuneHost) {
+        guard phase != .idle, c.byEarSessionActive, c.eqGroup == sessionGroup else { return }
+        guard ours.explains(c.bands, preGain: c.preGain) else {
+            giveWay(c)
+            return
+        }
+        guard !SessionCurves.same(c.bands, onDevice)
+                || !SessionCurves.same(preGain: c.preGain, devicePreGain) else { return }
+        let wanted = devicePreGain
+        devicePreGain = c.preGain
+        if wanted < devicePreGain { writePreGain(wanted, c) }
+        for i in 0..<min(c.bandCount, onDevice.count) {
+            c.updateBand(i, onDevice[i], persistToFlash: false, recordUndo: false, force: false)
+        }
+        writePreGain(wanted, c)
+    }
+
+    private func giveWay(_ c: TuneHost) {
+        guard phase != .idle, c.byEarSessionActive else { return }
+        let trimmed = mode == .trim
+        endSession(c)
+        note = (mode == .shape ? "Shaping" : "Blind check")
+            + " stopped \u{2014} \(SessionInterruption.curveReplaced.reason)."
+        if trimmed { DebugLog.shared.log("trim blind: cancelled") }
     }
 
     func abandon(_ c: TuneHost) {
@@ -734,6 +789,7 @@ final class BlindTuner: ObservableObject {
         guard abs(db - devicePreGain) >= 0.05 else { return }
         c.setPreGain(db, persistToFlash: false, recordUndo: false, force: false)
         devicePreGain = db
+        ours.note(preGain: db)
     }
 
     nonisolated static func changedIndices(from before: [QxEqBandValue],
@@ -749,6 +805,7 @@ final class BlindTuner: ObservableObject {
             c.updateBand(i, bands[i], persistToFlash: false, recordUndo: false, force: false)
         }
         onDevice = bands
+        ours.note(bands)
     }
 
     private func restoreBaseline(_ c: TuneHost) {
