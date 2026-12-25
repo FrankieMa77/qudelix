@@ -402,8 +402,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         closeEventTimestamp = NSApp.currentEvent?.timestamp ?? -1
         wiring?.stageState.setUIVisible(false)
         removeKeyMonitor()
-        if wiring?.controller.lastImportSummary != nil {
-            wiring?.controller.lastImportSummary = nil
+        if let wiring {
+            Self.clearSeenMessage(wiring.controller, micGuard: wiring.a2dpGuard.hijack != nil)
+        }
+    }
+
+    static func clearSeenMessage(_ controller: QudelixController, micGuard covering: Bool) {
+        if !covering, controller.lastImportSummary != nil {
+            controller.lastImportSummary = nil
         }
     }
 

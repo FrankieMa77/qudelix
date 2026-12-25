@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension QudelixController {
@@ -268,24 +269,53 @@ struct BarMessage: Equatable {
     var busy = false
     var entry: AutoEqEntry?
     var alternatives: [AutoEqEntry] = []
+    var replacesUnsaved = false
+    var waiting = 0
 
     private static let shownWhole = 60
+    private static let lineWidth: CGFloat = 320
+
+    static func fitsTwoLines(_ text: String) -> Bool {
+        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let height = (text as NSString).boundingRect(
+            with: CGSize(width: lineWidth, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+            attributes: [.font: font]).height
+        return height <= ceil(font.ascender - font.descender + font.leading) * 2 + 1
+    }
+
+    private static func applied(_ summary: String) -> String? {
+        summary.components(separatedBy: " \u{00B7} ").first { $0.hasPrefix("Applied ") }
+    }
+
+    private static func result(_ summary: String) -> BarMessage {
+        let first = firstSentence(summary)
+        if first == summary {
+            if summary.count <= shownWhole || fitsTwoLines(summary) {
+                return BarMessage(kind: .summary, text: summary)
+            }
+            return BarMessage(kind: .summary, text: applied(summary) ?? summary, detail: summary)
+        }
+        if !fitsTwoLines(first), let part = applied(summary) {
+            return BarMessage(kind: .summary, text: part, detail: summary)
+        }
+        return BarMessage(kind: .summary, text: first, detail: summary)
+    }
 
     static func choose(_ facts: ShellFacts) -> BarMessage? {
+        var queue: [BarMessage] = []
         if let hijack = facts.hijack {
-            return BarMessage(kind: .microphone,
-                              text: hijack.isTheDevice ? "The 5K switched to call mode"
-                                  : "Microphone taken by " + hijack.name,
-                              detail: A2dpGuard.bannerDetail(reason: hijack.reason, isTheDevice: hijack.isTheDevice,
-                                                             deviceInputSource: hijack.deviceInputSource),
-                              action: .useBuiltInMic)
+            queue.append(BarMessage(kind: .microphone,
+                                    text: hijack.isTheDevice ? "The 5K switched to call mode"
+                                        : "Microphone taken by " + hijack.name,
+                                    detail: A2dpGuard.bannerDetail(reason: hijack.reason, isTheDevice: hijack.isTheDevice,
+                                                                   deviceInputSource: hijack.deviceInputSource),
+                                    action: .useBuiltInMic))
         }
-        if let summary = facts.summary, !summary.isEmpty {
-            let first = firstSentence(summary)
-            return BarMessage(kind: .summary, text: first,
-                              detail: first != summary || summary.count > shownWhole ? summary : "")
-        }
-        return correction(facts)
+        if let summary = facts.summary, !summary.isEmpty { queue.append(result(summary)) }
+        if let offer = correction(facts) { queue.append(offer) }
+        guard var first = queue.first else { return nil }
+        first.waiting = queue.count - 1
+        return first
     }
 
     private static func correction(_ facts: ShellFacts) -> BarMessage? {

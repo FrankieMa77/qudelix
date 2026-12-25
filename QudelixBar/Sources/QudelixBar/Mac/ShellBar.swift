@@ -13,6 +13,10 @@ struct ShellBar: View {
 
     private static let gearColumn: CGFloat = 40
 
+    static func waitingWords(_ count: Int) -> String {
+        count == 1 ? "Another message is waiting" : "\(count) more messages are waiting"
+    }
+
     var body: some View {
         var facts = ShellFacts(controller: controller)
         facts.read(micGuard: micGuard, suggestions: suggestions, controller: controller)
@@ -122,6 +126,14 @@ struct ShellBar: View {
         case .useBuiltInMic:
             BlockButton("Use Built-in Mic", .inverse, height: 24) { micGuard.useBuiltInMic() }
                 .fixedSize()
+            if message.waiting > 0 {
+                Text(verbatim: "+\(message.waiting)")
+                    .font(Face.data)
+                    .foregroundStyle(Tone.inverse)
+                    .fixedSize()
+                    .help(Self.waitingWords(message.waiting))
+                    .accessibilityLabel(Text(verbatim: Self.waitingWords(message.waiting)))
+            }
         case .apply:
             let writable = controller.eqControlsEnabled
             if let entry = message.entry {
