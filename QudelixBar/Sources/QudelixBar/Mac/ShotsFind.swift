@@ -105,6 +105,7 @@ extension Shot {
         },
         aiShot("ai-keyentry") { rig in
             rig.researched()
+            rig.forms.ai.providerOpen = true
             rig.forms.ai.enteringKey = true
         },
         aiShot("ai-correction") { rig in

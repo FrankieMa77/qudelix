@@ -14,8 +14,8 @@ struct ImportView: View {
     @State private var publishedResults: [CorrectionCandidate] = []
 
     init(autoEq: AutoEqIndex? = nil, optimizer: AutoEqService? = nil) {
-        _autoEq = ObservedObject(wrappedValue: autoEq ?? .shared)
-        _optimizer = ObservedObject(wrappedValue: optimizer ?? .shared)
+        _autoEq = ObservedObject(wrappedValue: autoEq ?? AutoEqIndex.shared)
+        _optimizer = ObservedObject(wrappedValue: optimizer ?? AutoEqService.shared)
     }
 
     private var limits: DeviceEQLimits { .qudelix(bandCount: controller.bandCount) }
