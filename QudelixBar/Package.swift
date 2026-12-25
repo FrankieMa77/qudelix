@@ -50,7 +50,6 @@ let appleOnlyTests = [
     "BatteryHistoryViewTests.swift",
     "BlindComparisonTests.swift",
     "CallAwarenessTests.swift",
-    "CautionContrastTests.swift",
     "ControllerConfirmedChecksTests.swift",
     "ControllerEqModeTests.swift",
     "ControllerFollowTests.swift",

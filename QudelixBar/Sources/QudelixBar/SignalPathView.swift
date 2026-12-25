@@ -328,20 +328,3 @@ struct SignalPathView: View {
         }
     }
 }
-
-enum CautionTint {
-    static let lightRed = 112.0 / 255
-    static let lightGreen = 74.0 / 255
-    static let lightBlue = 0.0
-
-    static func resolved(for appearance: NSAppearance) -> NSColor {
-        if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
-            return .systemYellow
-        }
-        return NSColor(srgbRed: lightRed, green: lightGreen, blue: lightBlue, alpha: 1)
-    }
-}
-
-extension Color {
-    static let cautionText = Color(nsColor: NSColor(name: nil) { CautionTint.resolved(for: $0) })
-}

@@ -47,19 +47,6 @@ struct ImportView: View {
         .padding(.bottom, Metric.gap)
         .frame(width: Metric.content, height: Self.height)
         .onAppear {
-            #if DEBUG
-            if let seed = controller.previewAutoEq {
-                autoEq.seedForPreview(seed.entries, query: seed.query)
-                optimizer.seedForPreview(seed.entries.map {
-                    AutoEqModel(name: $0.title,
-                                measurements: [AutoEqMeasurement(source: $0.source,
-                                                                 form: "over-ear",
-                                                                 rig: nil)])
-                })
-                refreshResults()
-                return
-            }
-            #endif
             prepareActive()
             refreshResults()
         }

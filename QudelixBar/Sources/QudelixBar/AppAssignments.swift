@@ -145,8 +145,6 @@ final class AppAssignments: ObservableObject {
     }
 
     #if DEBUG
-    var previewExpanded = false
-
     func previewSet(assignments: [AppAssignment], enabled: Bool = true,
                     running: [RunningAudioProcess] = []) {
         started = true

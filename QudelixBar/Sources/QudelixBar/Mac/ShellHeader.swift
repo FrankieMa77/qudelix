@@ -414,48 +414,6 @@ struct VolumeControl: View {
     }
 }
 
-struct UsbAudioRow: View {
-    @EnvironmentObject var stageState: StageState
-    @EnvironmentObject var controller: QudelixController
-
-    var body: some View {
-        if stageState.qudelixUsbOutput != nil, let fsMode = controller.usbFsMode {
-            VStack(alignment: .leading, spacing: 6) {
-                SectionHeader(title: "USB audio")
-                BlockMenu(title: "Rates offered", value: fsMode == 4 ? "all rates" : Self.shortFsLabel(fsMode),
-                          fills: true) {
-                    Section("Rates the 5K offers over USB — changing "
-                            + "restarts its USB connection") {
-                        ForEach(0..<QudelixController.usbFsModeLabels.count, id: \.self) { idx in
-                            Toggle(QudelixController.usbFsModeLabels[idx],
-                                   isOn: Binding(get: { idx == fsMode },
-                                                 set: { _ in controller.setUsbFsMode(idx) }))
-                        }
-                    }
-                }
-                .help(fsMode == 4
-                      ? "The 5K offers all rates over USB."
-                      : "The 5K is pinned to \(QudelixController.usbFsModeLabels[fsMode]) "
-                        + "over USB — macOS can't offer the others until the "
-                        + "device does. Change it here (its USB connection "
-                        + "restarts for a moment).")
-            }
-        }
-    }
-
-    private static func shortFsLabel(_ idx: Int) -> String {
-        switch idx {
-        case 0: return "96 only"
-        case 1: return "88.2 only"
-        case 2: return "48 only"
-        case 3: return "44.1 only"
-        case 5: return "48 + mic"
-        case 6: return "44.1 + mic"
-        default: return "?"
-        }
-    }
-}
-
 struct ShellTabs: View {
     @Binding var pane: PopoverView.Pane
 

@@ -99,7 +99,6 @@ final class QudelixController: ObservableObject {
         paneRequest = pane
         paneRequests &+= 1
     }
-    var previewAutoEq: (entries: [AutoEqEntry], query: String)?
     @Published private(set) var eqGroup: QxEqGroup = .user
     var bandCount: Int { eqGroup.bandCount }
 

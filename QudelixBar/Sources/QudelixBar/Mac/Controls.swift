@@ -80,12 +80,6 @@ extension View {
     }
 }
 
-struct FlatButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-    }
-}
-
 struct BlockButtonStyle: ButtonStyle {
     enum Kind { case outline, solid, ink, inverse, plain }
 
