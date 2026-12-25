@@ -6,6 +6,7 @@ import SwiftUI
 final class StageState: ObservableObject {
     let engine = StageEngine()
     let watcher = OutputWatcher()
+    let readings = StageReadings()
 
     @Published private(set) var stage = StageSettings()
     @Published private(set) var levelTracking = false
@@ -65,7 +66,10 @@ final class StageState: ObservableObject {
     private let analyzer = QualityAnalyzer()
     var automationTick: ((EqAutomation.Context) -> Void)?
     var automationDiagnostics: (() -> String)?
-    @Published private(set) var balance: BalanceFeatures?
+    private(set) var balance: BalanceFeatures? {
+        get { readings.values.balance }
+        set { readings.values.balance = newValue }
+    }
     private var balanceLive: BalanceFeatures?
     private var balanceAnchor: BalanceFeatures?
     private var freshBalanceReading: BalanceFeatures?
@@ -79,31 +83,64 @@ final class StageState: ObservableObject {
     var manualRate: Double? { manualRateHz }
     @Published private(set) var autoSetRate: Double?
 
-    @Published private(set) var currentLevelDb: Double?
+    private(set) var currentLevelDb: Double? {
+        get { readings.values.currentLevelDb }
+        set { readings.values.currentLevelDb = newValue }
+    }
     private(set) var currentLevelDbLive: Double?
-    @Published private(set) var exposureDays: [DayExposure] = []
+    private(set) var exposureDays: [DayExposure] {
+        get { readings.values.exposureDays }
+        set { readings.values.exposureDays = newValue }
+    }
     private(set) var exposureDaysLive: [DayExposure] = []
-    @Published private(set) var sourceCorrelation: Double?
-    @Published private(set) var limiterGainReductionDb: Double = 0
+    private(set) var sourceCorrelation: Double? {
+        get { readings.values.sourceCorrelation }
+        set { readings.values.sourceCorrelation = newValue }
+    }
+    private(set) var limiterGainReductionDb: Double {
+        get { readings.values.limiterGainReductionDb }
+        set { readings.values.limiterGainReductionDb = newValue }
+    }
     private(set) var limiterGainReductionDbLive: Double = 0
-    @Published private(set) var loudnessShelfDb: Double = 0
+    private(set) var loudnessShelfDb: Double {
+        get { readings.values.loudnessShelfDb }
+        set { readings.values.loudnessShelfDb = newValue }
+    }
     private(set) var loudnessShelfDbLive: Double = 0
     private var loudnessTargetDb: Double = 0
-    @Published private(set) var bassGuardBoostDb: Double = 0
+    private(set) var bassGuardBoostDb: Double {
+        get { readings.values.bassGuardBoostDb }
+        set { readings.values.bassGuardBoostDb = newValue }
+    }
     private(set) var bassGuardBoostDbLive: Double = 0
-    @Published private(set) var bassGuardCeilingDb: Double = 0
+    private(set) var bassGuardCeilingDb: Double {
+        get { readings.values.bassGuardCeilingDb }
+        set { readings.values.bassGuardCeilingDb = newValue }
+    }
     private(set) var bassGuardCeilingDbLive: Double = 0
-    @Published private(set) var bassGuardGainReductionDb: Double = 0
+    private(set) var bassGuardGainReductionDb: Double {
+        get { readings.values.bassGuardGainReductionDb }
+        set { readings.values.bassGuardGainReductionDb = newValue }
+    }
     private(set) var bassGuardGainReductionDbLive: Double = 0
     var bassGuardInert: Bool { bassGuardBoostDb <= StagePolicy.bassGuardInertDb }
     var deviceEqCurve: (() -> [QxEqBandValue]?)?
 
-    @Published private(set) var earLevel: EarLevelEstimate = .unavailable
+    private(set) var earLevel: EarLevelEstimate {
+        get { readings.values.earLevel }
+        set { readings.values.earLevel = newValue }
+    }
     private(set) var earLevelLive: EarLevelEstimate = .unavailable
-    @Published private(set) var earLevelAverageDb: Double?
+    private(set) var earLevelAverageDb: Double? {
+        get { readings.values.earLevelAverageDb }
+        set { readings.values.earLevelAverageDb = newValue }
+    }
     private(set) var earLevelAverageDbLive: Double?
     @Published private(set) var earCalibrationDb = EarLevel.defaultCalibrationDb
-    @Published private(set) var earAnchor: EarVolumeAnchor?
+    private(set) var earAnchor: EarVolumeAnchor? {
+        get { readings.values.earAnchor }
+        set { readings.values.earAnchor = newValue }
+    }
     private(set) var earAnchorLive: EarVolumeAnchor?
     var earLevelDb: Double? {
         if case .estimated(let db) = earLevel { return db }

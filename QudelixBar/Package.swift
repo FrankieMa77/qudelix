@@ -2,6 +2,7 @@
 import PackageDescription
 
 let appleOnlySources = [
+    "Mac",
     "A2dpGuard.swift",
     "AboutView.swift",
     "AccelerateFFT.swift",
@@ -39,6 +40,7 @@ let appleOnlySources = [
 ]
 
 let appleOnlyTests = [
+    "Mac",
     "A2dpGuardTests.swift",
     "AIPresetStudioTests.swift",
     "AntiAliasingTests.swift",

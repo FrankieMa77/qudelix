@@ -170,8 +170,10 @@ final class MeteringVisibilityGateTests: XCTestCase {
         stage.previewDisablePersistence()
 
         var wakes = 0
-        let token = stage.objectWillChange.sink { _ in wakes += 1 }
-        defer { token.cancel() }
+        var windowWakes = 0
+        let token = stage.readings.objectWillChange.sink { _ in wakes += 1 }
+        let windowToken = stage.objectWillChange.sink { _ in windowWakes += 1 }
+        defer { token.cancel(); windowToken.cancel() }
 
         stage.previewPublishLimiter(3.5)
         XCTAssertEqual(wakes, 0, "a tick with nobody looking must publish nothing")
@@ -183,9 +185,11 @@ final class MeteringVisibilityGateTests: XCTestCase {
                        "opening shows the current number, not the last published one")
 
         wakes = 0
+        windowWakes = 0
         stage.previewPublishLimiter(4.5)
         XCTAssertEqual(stage.limiterGainReductionDb, 4.5)
         XCTAssertGreaterThan(wakes, 0)
+        XCTAssertEqual(windowWakes, 0, "a reading must not redraw views that only watch the stage")
 
         wakes = 0
         stage.previewPublishLimiter(4.5)
