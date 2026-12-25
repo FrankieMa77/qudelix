@@ -284,4 +284,16 @@ final class ToneTester: ObservableObject {
         endSession(c)
     }
 
+
+    #if DEBUG
+    func previewSet(phase: Phase, currentHz: Int = 0, bandsDone: Int = 0, suggestion: [Point] = [], catchPlayed: Int = 0, catchFalsePositives: Int = 0) {
+        self.phase = phase
+        self.currentHz = currentHz
+        self.bandsDone = bandsDone
+        self.suggestion = suggestion
+        thresholds = Dictionary(uniqueKeysWithValues: suggestion.map { ($0.hz, $0.measured ? Optional($0.gain) : nil) })
+        self.catchPlayed = catchPlayed
+        self.catchFalsePositives = catchFalsePositives
+    }
+    #endif
 }

@@ -871,6 +871,8 @@ final class StageState: ObservableObject {
         qualityVerdictLive = verdict
     }
 
+    func previewSetCall(witnesses: CallWitnesses) { callWitnesses = witnesses; callWitnessesLive = witnesses; callActive = true; callActiveLive = true }
+
     func previewSetBalance(_ reading: BalanceFeatures?) {
         balance = reading
         balanceLive = reading

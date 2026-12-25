@@ -1107,6 +1107,8 @@ final class QudelixController: ObservableObject {
     }
 
     #if DEBUG
+    func previewSetLink(_ value: Link) { link = value }
+
     func applyPreviewGroup(_ group: QxEqGroup) {
         eqGroup = group
         assembler.group = group
