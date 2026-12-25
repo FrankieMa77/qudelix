@@ -110,22 +110,29 @@ struct PresetsView: View {
             if let suggestion = profileRules.suggestion {
                 offer(suggestion)
             }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(0..<QudelixController.presetCount, id: \.self) { i in
-                            presetRow(i, enabled: enabled).id(i)
-                        }
+            VStack(spacing: 6) {
+                slotList(enabled: enabled)
+                ProfilesView()
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    private func slotList(enabled: Bool) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(0..<QudelixController.presetCount, id: \.self) { i in
+                        presetRow(i, enabled: enabled).id(i)
                     }
                 }
-                .scrollIndicators(.never)
-                .onAppear {
-                    if let active = controller.activePreset { proxy.scrollTo(active) }
-                }
             }
-            .frame(maxHeight: .infinity)
-            ProfilesView()
+            .scrollIndicators(.never)
+            .onAppear {
+                if let active = controller.activePreset { proxy.scrollTo(active) }
+            }
         }
+        .frame(maxHeight: .infinity)
     }
 
     private func offer(_ suggestion: ProfileRules.Suggestion) -> some View {

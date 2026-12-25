@@ -77,12 +77,13 @@ extension Shot {
         slotShot("presets-session") { $0.compare(5) },
         slotShot("presets-away") { $0.away() },
         slotShot("presets-profiles") { rig in
+            rig.profiles.currentEqGroupRaw = QxEqGroup.user.rawValue
             rig.profiles.previewSet(rules: [
                 rig.linkedRule(),
                 ProfileRule(outputUID: ShotRig.speakers.uid, outputName: ShotRig.speakers.name,
                             presetIndex: 0, eqGroupRaw: 0),
                 ProfileRule(outputUID: "mock-monitor", outputName: "Desk Monitor", presetIndex: 5,
-                            eqGroupRaw: 1, confirmed: true),
+                            eqGroupRaw: 2, confirmed: true),
             ], currentOutputUID: ShotRig.dac.uid, currentOutputName: ShotRig.dac.name)
         },
         slotShot("presets-profile-ask") { rig in
