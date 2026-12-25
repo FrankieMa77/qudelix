@@ -10,7 +10,7 @@ struct LevelReadings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Live(readings: stageState.readings) { outputReading($0.currentLevelDb) }
                 Spacer(minLength: 8)
                 Live(readings: stageState.readings) { earReading($0.earLevel) }

@@ -122,6 +122,15 @@ final class LevelPaneTests: XCTestCase {
         XCTAssertEqual(changes, 0)
     }
 
+    func testTheEarReadingKeepsTheRightMargin() {
+        let screen = ScreenReader(level(meteringState()))
+        defer { screen.close() }
+        let output = screen.item("Output level")?.frame ?? .zero
+        let ear = screen.item("Estimated level at ear")?.frame ?? .zero
+        XCTAssertGreaterThan(ear.width, 0)
+        XCTAssertLessThanOrEqual(ear.maxX - output.minX, Metric.width - 2 * Metric.margin + 0.5)
+    }
+
     func testEveryReadingOfTheSecondMovesOnTheLevelPane() {
         let stage = meteringState()
         let screen = ScreenReader(level(stage))
