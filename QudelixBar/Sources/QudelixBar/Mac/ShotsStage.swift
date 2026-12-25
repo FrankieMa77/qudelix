@@ -4,12 +4,14 @@ import Foundation
 extension Shot {
     @MainActor private static func stageShot(_ name: String, _ part: Int = 0,
                                              _ seed: @escaping @MainActor (ShotRig) -> Void = { $0.movie() }) -> Shot {
-        Shot(name: name, pane: .stage, part: part, seed: seed)
+        Shot(name: name, pane: .stage, part: part,
+             scrolls: part > 0 || ["stage-notice", "stage-refused"].contains(name), seed: seed)
     }
 
     @MainActor private static func levelShot(_ name: String, _ part: Int = 0,
                                              _ seed: @escaping @MainActor (ShotRig) -> Void = { $0.meter() }) -> Shot {
-        Shot(name: name, pane: .level, part: part, seed: seed)
+        Shot(name: name, pane: .level, part: part,
+             scrolls: part > 0 || ["level-notice", "level-failed"].contains(name), seed: seed)
     }
 
     @MainActor static let stage: [Shot] = [
@@ -20,7 +22,7 @@ extension Shot {
             $0.movie { $0.crossLowTrim = 1; $0.crossMidTrim = 0.6; $0.crossHighTrim = 0.3 }
         },
         stageShot("stage-geometry", 2),
-        stageShot("stage-balance", 3) { $0.movie { $0.balanceDb = 0.8; $0.alignMs = 0.12 } },
+        stageShot("stage-balance", 3) { $0.movie { $0.balanceDb = 0.8; $0.alignMs = -0.12 } },
         stageShot("stage-impulse", 4) { $0.impulse() },
         stageShot("stage-impulse-none", 4),
         stageShot("stage-impulse-problem", 4) { rig in

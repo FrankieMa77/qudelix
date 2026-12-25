@@ -25,7 +25,7 @@ final class SettingsNoticeViewTests: XCTestCase {
     }
 
     private func height<V: View>(of view: V) -> CGFloat {
-        let host = NSHostingView(rootView: view.frame(width: 372))
+        let host = NSHostingView(rootView: view.padding(PaneInset.host).frame(width: Metric.width))
         host.layoutSubtreeIfNeeded()
         return host.fittingSize.height
     }
