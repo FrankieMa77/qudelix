@@ -188,6 +188,19 @@ enum ToneTestMath {
         trials == 0 ? 0 : Double(alarms) / Double(trials)
     }
 
+    static let newGainHeading = "New gain"
+    static let replacesNote = "Replaces your current band gains"
+
+    static func corrected(_ bands: [QxEqBandValue],
+                          from points: [(hz: Double, gain: Double)]) -> [QxEqBandValue] {
+        bands.map { band in
+            guard band.filter.rendersGain else { return band }
+            var out = band
+            out.gain = min(max(gain(at: Double(band.freq), from: points), -12), 12)
+            return out
+        }
+    }
+
     static func gain(at hz: Double, from points: [(hz: Double, gain: Double)]) -> Double {
         guard let first = points.first, let last = points.last else { return 0 }
         if hz <= first.hz { return first.gain }

@@ -387,10 +387,11 @@ final class ToneTestModel {
             host.writeFollowed(bands: base.bands, preGain: base.preGain,
                                persistToFlash: false, recordUndo: false)
         }
-        let live = host.bands
-        for index in 0..<min(host.bandCount, live.count) where live[index].filter.rendersGain {
-            var band = live[index]
-            band.gain = min(max(ToneTestMath.gain(at: Double(band.freq), from: points), -12), 12)
+        let live = Array(host.bands.prefix(host.bandCount))
+        let wanted = ToneTestMath.corrected(live, from: points)
+        host.setPreGain(ABTuner.safePreGain(for: wanted, notAbove: host.preGain),
+                        persistToFlash: true, recordUndo: false, force: false)
+        for (index, band) in wanted.enumerated() where band != live[index] {
             host.updateBand(index, band, persistToFlash: true, recordUndo: false, force: false)
         }
         host.keptSessionResult()

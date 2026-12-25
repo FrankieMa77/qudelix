@@ -280,10 +280,9 @@ final class ToneTester: ObservableObject {
             c.writeFollowed(bands: base.bands, preGain: base.preGain,
                             persistToFlash: false, recordUndo: false)
         }
-        for i in 0..<min(c.bandCount, c.bands.count)
-        where c.bands[i].filter.rendersGain {
-            var band = c.bands[i]
-            band.gain = min(max(ToneTestMath.gain(at: Double(band.freq), from: points), -12), 12)
+        let wanted = ToneTestMath.corrected(Array(c.bands.prefix(c.bandCount)), from: points)
+        c.setPreGain(ABTuner.safePreGain(for: wanted, notAbove: c.preGain), recordUndo: false)
+        for (i, band) in wanted.enumerated() where band != c.bands[i] {
             c.updateBand(i, band, recordUndo: false)
         }
         endSession(c)
