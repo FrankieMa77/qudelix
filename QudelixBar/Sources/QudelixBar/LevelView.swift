@@ -27,7 +27,6 @@ struct LevelView: View {
         .padding(.top, 8)
         .padding(.bottom, part == 0 ? 0 : 8)
         .frame(width: Metric.width, alignment: .topLeading)
-        .padding(-PaneInset.host)
     }
 
     static func bassGuardReading(reduction: Double, boost: Double) -> String {

@@ -1,10 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum PaneInset {
-    static let host: CGFloat = 14
-}
-
 struct RevealOnOpen: NSViewRepresentable {
     final class Marker: NSView {
         private var revealed = false

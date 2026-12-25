@@ -36,7 +36,6 @@ struct StageView: View {
         }
         .padding(.bottom, part == 0 ? 0 : 8)
         .frame(width: Metric.width)
-        .padding(-PaneInset.host)
     }
 
     @ViewBuilder private var notices: some View {

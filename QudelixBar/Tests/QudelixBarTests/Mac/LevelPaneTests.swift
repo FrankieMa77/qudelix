@@ -50,7 +50,6 @@ final class LevelPaneTests: XCTestCase {
             .environmentObject(AppAssignments())
             .environmentObject(EqAutomation(controller: controller,
                                             url: scratch.appendingPathComponent("automation.json")))
-            .padding(PaneInset.host)
             .frame(width: Metric.width)
     }
 
@@ -58,7 +57,6 @@ final class LevelPaneTests: XCTestCase {
         StageView()
             .environmentObject(stage)
             .environmentObject(QudelixController())
-            .padding(PaneInset.host)
             .frame(width: Metric.width)
     }
 

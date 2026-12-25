@@ -149,14 +149,14 @@ struct PaneHost: View {
             PresetsView(part: .constant(2))
         case .tune:
             if controller.isReady {
-                ScrollView { TuneView().padding(14) }
+                ScrollView { TuneView() }
             } else {
                 DeviceAbsence()
             }
         case .stage:
-            ScrollView { StageView(part: $part).padding(14) }
+            ScrollView { StageView(part: $part) }
         case .level:
-            ScrollView { LevelView(part: $part).padding(14) }
+            ScrollView { LevelView(part: $part) }
         case .device:
             DevicePane(part: $part)
         }

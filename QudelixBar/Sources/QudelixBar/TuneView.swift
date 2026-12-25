@@ -94,7 +94,6 @@ struct TuneView: View {
                 page
             }
         }
-        .padding(-TuneView.hostInset)
         .onChange(of: tones.phase) { _, phase in
             stageState.engine.processor.setMuted(phase == .running)
         }
@@ -138,8 +137,6 @@ struct TuneView: View {
                 slot: request.slot, name: controller.presetNames[request.slot] ?? ""))
         }
     }
-
-    static let hostInset: CGFloat = 14
 
     @ViewBuilder private var page: some View {
         switch method {
