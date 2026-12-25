@@ -31,6 +31,8 @@ final class PopoverShellTests: XCTestCase {
             .environmentObject(controller)
             .environmentObject(StageState())
             .environmentObject(ProfileRules())
+            .environmentObject(PresetLibrary())
+            .environmentObject(AIPresetStudio())
             .environmentObject(EqAutomation(controller: controller, url: Self.scratch()))
             .environmentObject(ABTuner())
             .environmentObject(ToneTester())

@@ -78,16 +78,6 @@ struct AIPresetSection: View {
             form.enteringKey = false
             refreshKeyPresence()
         }
-        .onChange(of: headphoneName) {
-            form.refreshResearch = false
-            form.slotChoice = nil
-            studio.clearDraft()
-            studio.refreshDossierInfo(for: headphoneName)
-        }
-        .onChange(of: controller.eqGroup) {
-            form.slotChoice = nil
-            studio.clearDraft()
-        }
     }
 
     private var providerAndKey: some View {

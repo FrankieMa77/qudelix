@@ -41,6 +41,8 @@ struct PopoverView: View {
 
     @EnvironmentObject var controller: QudelixController
     @EnvironmentObject private var profileRules: ProfileRules
+    @EnvironmentObject private var library: PresetLibrary
+    @EnvironmentObject private var studio: AIPresetStudio
     @EnvironmentObject private var metrics: PopoverMetrics
     @AppStorage("eq.view") private var equalizerPart = 0
     @State private var pane: Pane = .equalizer
@@ -84,6 +86,10 @@ struct PopoverView: View {
         .environmentObject(forms.ai)
         .environmentObject(forms.device)
         .background(HostWindowReader(host: host, opening: NSPopover.didShowNotification))
+        .onAppear {
+            forms.ai.watch(studio, library: library, controller: controller)
+            forms.slots.watch(controller)
+        }
         .onChange(of: editingBand, initial: true) { _, band in
             profileRules.editingNow = band != nil
         }

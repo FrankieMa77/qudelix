@@ -40,4 +40,35 @@ final class AIForm: ObservableObject {
     @Published var refreshResearch = false
     @Published var slotChoice: Int?
     @Published var providerOpen: Bool?
+
+    private var watches: Set<AnyCancellable> = []
+
+    func watch(_ studio: AIPresetStudio, library: PresetLibrary, controller: QudelixController) {
+        watches = []
+        library.$headphoneName
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self, weak studio] name in
+                MainActor.assumeIsolated {
+                    self?.drop(studio)
+                    studio?.refreshDossierInfo(for: name)
+                }
+            }
+            .store(in: &watches)
+        controller.$eqGroup
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self, weak studio] _ in
+                MainActor.assumeIsolated { self?.drop(studio) }
+            }
+            .store(in: &watches)
+    }
+
+    private func drop(_ studio: AIPresetStudio?) {
+        refreshResearch = false
+        slotChoice = nil
+        studio?.cancel()
+        studio?.clearDraft()
+    }
 }
