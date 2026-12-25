@@ -76,16 +76,16 @@ enum StatusIcon {
                 ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             }
 
-            drawBase(eqEnabled: state.eqEnabled)
+            drawHeadphones(filled: state.eqEnabled)
             if state.stageOn { drawStage() }
-            if !state.onCall { drawQualityBadge(state.quality) }
-            drawBatteryBadge(low: state.batteryLow, charging: state.charging)
+            drawPower(low: state.batteryLow, charging: state.charging)
+            if !state.onCall { drawQuality(state.quality) }
 
             if dimmed {
                 ctx.endTransparencyLayer()
                 ctx.setAlpha(1)
             }
-            if state.onCall { drawCallBadge() }
+            if state.onCall { drawCall() }
             return true
         }
         image.isTemplate = true
@@ -94,155 +94,113 @@ enum StatusIcon {
         return image
     }
 
-    private static let center = NSPoint(x: 9, y: 9)
-    private static let ringRadius: CGFloat = 6.8
+    private static let badge = NSPoint(x: 14.4, y: 14.4)
 
-    private static func drawBase(eqEnabled: Bool) {
-        let ring = NSBezierPath(ovalIn: NSRect(x: center.x - ringRadius, y: center.y - ringRadius,
-                                               width: ringRadius * 2, height: ringRadius * 2))
-        ring.lineWidth = 1.3
-        ring.stroke()
+    private static func erase(_ path: NSBezierPath) {
+        guard let current = NSGraphicsContext.current else { return }
+        let before = current.compositingOperation
+        current.compositingOperation = .destinationOut
+        path.fill()
+        current.compositingOperation = before
+    }
 
+    private static func disc(_ center: NSPoint, _ radius: CGFloat) -> NSBezierPath {
+        NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    private static func drawHeadphones(filled: Bool) {
         let band = NSBezierPath()
-        band.lineWidth = 1.4
-        band.lineCapStyle = .round
-        band.appendArc(withCenter: NSPoint(x: 9, y: 8.6), radius: 3.6,
-                       startAngle: 0, endAngle: 180)
+        band.lineWidth = 1.6
+        band.appendArc(withCenter: NSPoint(x: 9, y: 9), radius: 5, startAngle: 0, endAngle: 180)
+        for x in [CGFloat(4), 14] {
+            band.move(to: NSPoint(x: x, y: 9.05))
+            band.line(to: NSPoint(x: x, y: 7.8))
+        }
         band.stroke()
-
-        for cupX in [CGFloat(5.4), CGFloat(12.6)] {
-            let cup = NSBezierPath(roundedRect: NSRect(x: cupX - 1.05, y: 5.2,
-                                                       width: 2.1, height: 3.6),
-                                   xRadius: 0.9, yRadius: 0.9)
-            if eqEnabled {
+        for center in [CGFloat(3.9), 14.1] {
+            let box = NSRect(x: center - 1.5, y: 2.9, width: 3, height: 5.6)
+            let cup = NSBezierPath(roundedRect: box, xRadius: 1.5, yRadius: 1.5)
+            if filled {
                 cup.fill()
             } else {
-                cup.lineWidth = 1.0
-                cup.stroke()
+                erase(cup)
+                let rim = NSBezierPath(roundedRect: box.insetBy(dx: 0.55, dy: 0.55), xRadius: 0.95, yRadius: 0.95)
+                rim.lineWidth = 1.1
+                rim.stroke()
             }
         }
     }
 
     private static func drawStage() {
-        let path = NSBezierPath()
-        path.lineWidth = 1.2
-        path.lineCapStyle = .round
-        path.move(to: NSPoint(x: 0.9, y: 6.2)); path.line(to: NSPoint(x: 0.9, y: 11.8))
-        path.move(to: NSPoint(x: 17.1, y: 6.2)); path.line(to: NSPoint(x: 17.1, y: 11.8))
-        path.stroke()
+        let bars = NSBezierPath()
+        bars.lineWidth = 1.2
+        bars.lineCapStyle = .round
+        for x in [CGFloat(1.2), 16.8] {
+            bars.move(to: NSPoint(x: x, y: 5))
+            bars.line(to: NSPoint(x: x, y: 11))
+        }
+        bars.stroke()
     }
 
-    private static func knockout(center: NSPoint, radius: CGFloat) {
-        guard let gc = NSGraphicsContext.current else { return }
-        let previous = gc.compositingOperation
-        gc.compositingOperation = .destinationOut
-        NSColor.black.setFill()
-        NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius,
-                                    width: radius * 2, height: radius * 2)).fill()
-        gc.compositingOperation = previous
+    private static func drawPower(low: Bool, charging: Bool) {
+        if charging {
+            let corners: [(CGFloat, CGFloat)] = [(0.58, 1), (0, 0.46), (0.36, 0.46), (0.28, 0), (1, 0.6), (0.6, 0.6), (0.9, 1)]
+            let bolt = NSBezierPath()
+            for (i, corner) in corners.enumerated() {
+                let point = NSPoint(x: 7 + corner.0 * 4, y: 2.8 + corner.1 * 7)
+                if i == 0 { bolt.move(to: point) } else { bolt.line(to: point) }
+            }
+            bolt.close()
+            bolt.fill()
+        } else if low {
+            let body = NSRect(x: 7.25, y: 3.4, width: 3.5, height: 5.4)
+            let shell = NSBezierPath(roundedRect: body, xRadius: 0.7, yRadius: 0.7)
+            shell.lineWidth = 1
+            shell.stroke()
+            NSBezierPath(rect: NSRect(x: 8.2, y: body.maxY + 0.5, width: 1.6, height: 0.8)).fill()
+            NSBezierPath(rect: NSRect(x: body.minX + 0.9, y: body.minY + 0.9, width: 1.7, height: 1.1)).fill()
+        }
     }
 
-    private static let qualityCenter = NSPoint(x: 14.3, y: 14.3)
-
-    private static func drawQualityBadge(_ quality: State.Quality) {
+    private static func drawQuality(_ quality: State.Quality) {
         switch quality {
         case .unknown:
             return
         case .hi:
-            knockout(center: qualityCenter, radius: 3.7)
-            drawSparkle(center: qualityCenter)
-        case .low:
-            knockout(center: qualityCenter, radius: 2.6)
-            let circle = NSBezierPath(ovalIn: NSRect(x: qualityCenter.x - 1.65,
-                                                     y: qualityCenter.y - 1.65,
-                                                     width: 3.3, height: 3.3))
-            circle.lineWidth = 1.1
-            circle.stroke()
-        }
-    }
-
-    private static func drawCallBadge() {
-        knockout(center: qualityCenter, radius: 4.3)
-        let handset = NSBezierPath()
-        handset.appendRoundedRect(NSRect(x: -2.5, y: -0.65, width: 5.0, height: 1.3),
-                                  xRadius: 0.6, yRadius: 0.6)
-        handset.appendRoundedRect(NSRect(x: -2.6, y: -1.9, width: 1.7, height: 2.3),
-                                  xRadius: 0.7, yRadius: 0.7)
-        handset.appendRoundedRect(NSRect(x: 0.9, y: -1.9, width: 1.7, height: 2.3),
-                                  xRadius: 0.7, yRadius: 0.7)
-        var placement = AffineTransform(translationByX: qualityCenter.x,
-                                        byY: qualityCenter.y)
-        placement.rotate(byDegrees: -45)
-        handset.transform(using: placement)
-        handset.windingRule = .nonZero
-        handset.fill()
-    }
-
-    private static func addQuadCurve(_ path: NSBezierPath, to end: NSPoint, control: NSPoint) {
-        let start = path.currentPoint
-        let cp1 = NSPoint(x: start.x + (control.x - start.x) * 2 / 3,
-                          y: start.y + (control.y - start.y) * 2 / 3)
-        let cp2 = NSPoint(x: end.x + (control.x - end.x) * 2 / 3,
-                          y: end.y + (control.y - end.y) * 2 / 3)
-        path.curve(to: end, controlPoint1: cp1, controlPoint2: cp2)
-    }
-
-    private static func drawSparkle(center: NSPoint) {
-        let tip: CGFloat = 2.9
-        let pinch: CGFloat = 0.85
-        let north = NSPoint(x: center.x, y: center.y + tip)
-        let east = NSPoint(x: center.x + tip, y: center.y)
-        let south = NSPoint(x: center.x, y: center.y - tip)
-        let west = NSPoint(x: center.x - tip, y: center.y)
-        let ne = NSPoint(x: center.x + pinch, y: center.y + pinch)
-        let se = NSPoint(x: center.x + pinch, y: center.y - pinch)
-        let sw = NSPoint(x: center.x - pinch, y: center.y - pinch)
-        let nw = NSPoint(x: center.x - pinch, y: center.y + pinch)
-
-        let path = NSBezierPath()
-        path.move(to: north)
-        addQuadCurve(path, to: east, control: ne)
-        addQuadCurve(path, to: south, control: se)
-        addQuadCurve(path, to: west, control: sw)
-        addQuadCurve(path, to: north, control: nw)
-        path.close()
-        path.fill()
-    }
-
-    private static let batteryCenter = NSPoint(x: 13.9, y: 3.6)
-    private static let batteryBody = NSRect(x: 10.7, y: 1.75, width: 6.0, height: 3.7)
-
-    private static func drawBatteryBadge(low: Bool, charging: Bool) {
-        guard low || charging else { return }
-        knockout(center: batteryCenter, radius: 4.3)
-        if low {
-            let body = NSBezierPath(roundedRect: batteryBody, xRadius: 0.8, yRadius: 0.8)
-            body.lineWidth = 0.9
-            body.stroke()
-            NSBezierPath(rect: NSRect(x: batteryBody.maxX + 0.15, y: batteryCenter.y - 0.75,
-                                      width: 0.9, height: 1.5)).fill()
-            if charging {
-                drawBolt(in: batteryBody.insetBy(dx: 1.95, dy: 0.75))
+            erase(disc(badge, 3.9))
+            let tip: CGFloat = 3, pinch: CGFloat = 0.9
+            let star = NSBezierPath()
+            star.move(to: NSPoint(x: badge.x, y: badge.y + tip))
+            for (end, bend) in [((tip, 0), (pinch, pinch)), ((0, -tip), (pinch, -pinch)),
+                                ((-tip, 0), (-pinch, -pinch)), ((0, tip), (-pinch, pinch))] as [((CGFloat, CGFloat), (CGFloat, CGFloat))] {
+                bow(star, to: NSPoint(x: badge.x + end.0, y: badge.y + end.1), by: NSPoint(x: badge.x + bend.0, y: badge.y + bend.1))
             }
-        } else {
-            drawBolt(in: NSRect(x: batteryCenter.x - 1.9, y: batteryCenter.y - 3.1,
-                                width: 3.8, height: 6.2))
+            star.fill()
+        case .low:
+            erase(disc(badge, 2.5))
+            let ring = disc(badge, 1.6)
+            ring.lineWidth = 1.1
+            ring.stroke()
         }
     }
 
-    private static func drawBolt(in rect: NSRect) {
-        let unit: [NSPoint] = [
-            NSPoint(x: 0.58, y: 1.00), NSPoint(x: 0.00, y: 0.46), NSPoint(x: 0.36, y: 0.46),
-            NSPoint(x: 0.30, y: 0.00), NSPoint(x: 1.00, y: 0.58), NSPoint(x: 0.60, y: 0.58),
-        ]
-        let path = NSBezierPath()
-        for (i, p) in unit.enumerated() {
-            let point = NSPoint(x: rect.minX + p.x * rect.width,
-                                y: rect.minY + p.y * rect.height)
-            if i == 0 { path.move(to: point) } else { path.line(to: point) }
-        }
-        path.close()
-        path.fill()
+    private static func drawCall() {
+        erase(disc(badge, 4))
+        let ends = [NSPoint(x: badge.x - 1.8, y: badge.y - 1.2), NSPoint(x: badge.x + 1.8, y: badge.y - 1.2)]
+        for end in ends { disc(end, 1.05).fill() }
+        let handle = NSBezierPath()
+        handle.lineWidth = 1.5
+        handle.lineCapStyle = .round
+        handle.move(to: ends[0])
+        bow(handle, to: ends[1], by: NSPoint(x: badge.x, y: badge.y + 2.2))
+        handle.stroke()
+    }
+
+    private static func bow(_ path: NSBezierPath, to end: NSPoint, by control: NSPoint) {
+        let start = path.currentPoint
+        path.curve(to: end,
+                   controlPoint1: NSPoint(x: start.x + (control.x - start.x) * 2 / 3, y: start.y + (control.y - start.y) * 2 / 3),
+                   controlPoint2: NSPoint(x: end.x + (control.x - end.x) * 2 / 3, y: end.y + (control.y - end.y) * 2 / 3))
     }
 }
 
