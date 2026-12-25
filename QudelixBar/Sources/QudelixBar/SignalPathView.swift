@@ -235,28 +235,29 @@ struct SignalPathView: View {
     @EnvironmentObject var controller: QudelixController
     @EnvironmentObject var stageState: StageState
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Signal path")
-                .font(.system(size: 12, weight: .medium))
+    private static let honesty = "Each row reports only what it can measure from here — a "
+        + "stage this app can't verify says so, rather than guessing."
 
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(SignalPath.rows(inputs)) { row in
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "Signal path")
+                .help(Self.honesty)
+            ForEach(SignalPath.rows(inputs(nil))) { row in
+                if row.id == "app" || row.id == "output" {
+                    Live(readings: stageState.readings) { values in
+                        ForEach(SignalPath.rows(inputs(values)).filter { $0.id == row.id }) { rowView($0) }
+                    }
+                } else {
                     rowView(row)
                 }
             }
-
-            Text("Each row reports only what it can measure from here — a "
-                 + "stage this app can't verify says so, rather than guessing.")
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var inputs: SignalPath.Inputs {
+    private func inputs(_ values: StageReadings.Values?) -> SignalPath.Inputs {
         var connected = false
         if case .connected = controller.connection { connected = true }
+        let boosted = values.map { $0.bassGuardBoostDb > StagePolicy.bassGuardInertDb } ?? false
         return SignalPath.Inputs(
             deviceConnected: connected,
             detectQuality: stageState.detectQuality,
@@ -270,8 +271,7 @@ struct SignalPathView: View {
             stage: stageState.stage,
             impulseActive: stageState.impulseInPath,
             perAppCount: stageState.perAppActiveCount,
-            bassGuardActive: stageState.stage.bassGuardValue
-                && !stageState.bassGuardInert,
+            bassGuardActive: stageState.stage.bassGuardValue && boosted,
             eqEnabled: controller.eqEnabled,
             bandCount: controller.bandCount,
             mutedBandCount: controller.mutedBands.count,
@@ -281,27 +281,42 @@ struct SignalPathView: View {
             codecLabel: controller.codecLabel,
             outputRateLabel: controller.sampleRate,
             outputHighGain: controller.outputHighGain,
-            currentLevelDb: stageState.currentLevelDb)
+            currentLevelDb: values?.currentLevelDb)
     }
 
     private func rowView(_ row: SignalPath.Row) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: icon(row.indicator))
-                .accessibilityLabel(indicatorDescription(row.indicator))
-                .font(.system(size: 9))
-                .foregroundStyle(color(row))
-                .frame(width: 12)
+        let tall = row.id == "app"
+        return HStack(alignment: .top, spacing: 6) {
+            mark(row.indicator)
+                .frame(width: 9, height: 9)
+                .padding(.top, 3)
+            Text(verbatim: row.name.uppercased())
+                .font(Face.label)
+                .foregroundStyle(Tone.muted)
+                .lineLimit(1)
+                .frame(width: 90, alignment: .leading)
                 .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.name)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-                Text(verbatim: row.state)
-                    .font(.system(size: 9))
-                    .foregroundStyle(color(row))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
+            Text(verbatim: row.state)
+                .font(Face.note)
+                .lineLimit(tall ? 2 : 1)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: tall)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 1)
+        }
+        .frame(height: tall ? 32 : 18, alignment: .top)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.name))
+        .accessibilityValue(Text(verbatim: "\(row.state), \(indicatorDescription(row.indicator))"))
+        .help(row.state)
+    }
+
+    @ViewBuilder private func mark(_ indicator: SignalPath.Indicator) -> some View {
+        switch indicator {
+        case .altering: StateSquare(isOn: true)
+        case .passthrough: StateSquare(isOn: false)
+        case .unknown: Rectangle().fill(Tone.muted).frame(height: 1.5)
         }
     }
 
@@ -310,24 +325,6 @@ struct SignalPathView: View {
         case .altering: return "altering the audio"
         case .passthrough: return "passing through unchanged"
         case .unknown: return "not observable"
-        }
-    }
-
-    private func icon(_ indicator: SignalPath.Indicator) -> String {
-        switch indicator {
-        case .altering: return "waveform"
-        case .passthrough: return "arrow.down"
-        case .unknown: return "questionmark"
-        }
-    }
-
-    private func color(_ row: SignalPath.Row) -> AnyShapeStyle {
-        switch row.emphasis {
-        case .good: return AnyShapeStyle(.green)
-        case .caution: return AnyShapeStyle(Color.cautionText)
-        case .warning: return AnyShapeStyle(.orange)
-        case .neutral:
-            return AnyShapeStyle(row.indicator == .unknown ? .tertiary : .secondary)
         }
     }
 }
