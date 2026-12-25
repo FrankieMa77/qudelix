@@ -21,12 +21,13 @@ struct EQFaders: View {
     }
 
     private func fader(_ i: Int, _ band: QxEqBandValue, width: CGFloat, pitch: CGFloat, named: Bool) -> some View {
-        VStack(spacing: 2) {
+        let muted = controller.mutedBands[i] != nil
+        return VStack(spacing: 2) {
             InkSlider(title: "Band \(i + 1) at \(EQBands.spokenHz(band.freq))",
                       value: Binding(get: { band.gain },
                                      set: { wanted in controller.editBand(i) { $0.gain = EQBands.gain(wanted) } }),
-                      range: QxPacket.BandLimit.gain, step: 0.1, origin: 0, ink: Region.of(Double(band.freq)),
-                      axis: .vertical, format: { Num.signed($0) + " dB" },
+                      range: QxPacket.BandLimit.gain, step: 0.1, origin: 0, ink: muted ? nil : Region.of(Double(band.freq)),
+                      axis: .vertical, dim: muted, format: { Num.signed($0) + " dB" },
                       onEditing: { dragging in
                           if dragging {
                               selected = i
