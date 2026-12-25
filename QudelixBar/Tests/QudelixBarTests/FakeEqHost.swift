@@ -72,6 +72,10 @@ final class FakeEqHost: EqAutomationHost, TuneHost {
 
     func flushEqSendsBlockingNow() { blockingFlushes += 1 }
 
+    func commitPendingSave() -> Bool { true }
+
+    func announce(_ note: String) {}
+
     func setByEarSessionActive(_ active: Bool) {
         if active { beginEqSession() } else { endEqSession() }
     }

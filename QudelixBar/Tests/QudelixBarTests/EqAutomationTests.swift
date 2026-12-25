@@ -310,6 +310,7 @@ final class EqAutomationTests: XCTestCase {
 
     func testLoadingASlotWaitsForTheReadbackThenRebases() async {
         let (rig, c, a) = await engaged()
+        a.setAutoTrim(on: true, mode: .presentation, strength: 1)
         c.loadPreset(1)
         c.clearSendTrace()
         ticks(a, 3)
@@ -317,7 +318,10 @@ final class EqAutomationTests: XCTestCase {
         let slot = DeviceRig.curve(gain: 1)
         rig.ingest(Wire.presetPackets(group: .user, bands: slot, preGain: 0))
         XCTAssertEqual(a.baseBands, slot)
-        a.tick(.init())
+        XCTAssertFalse(a.autoFit)
+        var live = EqAutomation.Context()
+        live.reading = reading()
+        ticks(a, 14, live)
         XCTAssertGreaterThan(c.writeCount(), 0)
     }
 
@@ -325,7 +329,7 @@ final class EqAutomationTests: XCTestCase {
         let (_, c, a) = await engaged()
         let fit = file([QxEqBandValue(filter: .peak, freq: 1000, gain: 2, q: 1),
                         QxEqBandValue(filter: .peak, freq: 4000, gain: -2, q: 1)], preamp: -2)
-        XCTAssertTrue(c.apply(fit, named: "fit"))
+        XCTAssertTrue(c.apply(fit, named: "fit", headphoneFit: true))
         XCTAssertEqual(a.baseBands, c.bands)
         XCTAssertEqual(a.baseBands.first(where: { $0.freq == 1000 })?.gain, 2)
         XCTAssertTrue(a.following)
@@ -333,8 +337,10 @@ final class EqAutomationTests: XCTestCase {
 
     func testUndoReturnsTheUsersCurveAndRebases() async {
         let (_, c, a) = await engaged()
+        a.setAutoTrim(on: true)
         c.setPreGain(-5)
         c.undoEqEdit()
+        XCTAssertFalse(a.autoFit)
         XCTAssertEqual(c.bands, flat)
         XCTAssertEqual(c.preGain, 0)
         XCTAssertEqual(a.baseBands, flat)

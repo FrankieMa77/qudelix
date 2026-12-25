@@ -1,6 +1,8 @@
 import Foundation
 
-enum EqBaseEvent: Equatable { case slotLoad, fit, group, restore, undoRedo, reset }
+enum EqBaseEvent: Equatable {
+    case slotLoad, deviceSlot, fit, headphoneFit, cleared, group, restore, undoRedo, reset
+}
 
 @MainActor
 protocol EqAutomationHost: AnyObject {
@@ -37,6 +39,8 @@ protocol EqAutomationHost: AnyObject {
 
     func flushPendingEqSends()
     func flushEqSendsBlockingNow()
+    func commitPendingSave() -> Bool
+    func announce(_ note: String)
 }
 
 @MainActor

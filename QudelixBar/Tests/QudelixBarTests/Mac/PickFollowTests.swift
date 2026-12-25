@@ -38,7 +38,7 @@ final class PickFollowTests: XCTestCase {
     }
 
     private func headphoneFit(_ c: QudelixController, _ curve: SimCurve) {
-        c.apply(file(curve), named: "fit")
+        c.apply(file(curve), named: "fit", headphoneFit: true)
         c.landReference(ReferenceCurve(file: file(curve), source: "test", headphone: "Fitted"))
     }
 

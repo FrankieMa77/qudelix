@@ -86,6 +86,16 @@ final class EqAutomation: ObservableObject {
         var at: Date
     }
 
+    private struct SlotLoad {
+        var fromDevice: Bool
+        var base: Written?
+        var followed: [Written]
+        var held: Written?
+        var age = 0
+    }
+
+    static let pickedNote = "Auto-fit is off so you hear what you picked."
+    static let oldReadbackTicks = 2
     static let echoToleranceDb = 0.5
     static let echoWindow: TimeInterval = 3
     static let recentLimit = 6
@@ -123,6 +133,7 @@ final class EqAutomation: ObservableObject {
     private var hasWritten = false
     private var engagePending = true
     private var awaitingReadback = false
+    private var slotLoad: SlotLoad?
     private var health = ReferenceFollower.FollowHealth()
     private var previousGains: [Double]?
     private var lastKey: TargetKey?
@@ -316,6 +327,7 @@ final class EqAutomation: ObservableObject {
         let trimWasOn = autoTrimOn
         hasWritten = false
         lastWritten = nil
+        slotLoad = nil
         autoFit = false
         if trimWasOn {
             trimController.gains = .zero
@@ -388,6 +400,7 @@ final class EqAutomation: ObservableObject {
         settled = false
         engagePending = true
         awaitingReadback = false
+        slotLoad = nil
         health = ReferenceFollower.FollowHealth()
         if deviationDb != nil { deviationDb = nil }
         if !followedBands.isEmpty { followedBands = [] }
@@ -416,16 +429,67 @@ final class EqAutomation: ObservableObject {
         case .reset, .group:
             clearFollowState()
             publishState()
-        case .slotLoad:
-            guard base != nil else { return }
-            hasWritten = false
-            lastWritten = nil
-            recent.removeAll()
-            awaitingReadback = true
-        case .fit, .restore, .undoRedo:
-            guard base != nil, !suspended else { return }
-            rebase(controller.bands, controller.preGain)
-            publishState()
+        case .slotLoad, .deviceSlot:
+            yieldToPick()
+            guard wantsFollow else { return }
+            awaitSlot(fromDevice: event == .deviceSlot)
+        case .fit, .cleared, .undoRedo:
+            yieldToPick()
+            adoptLive()
+        case .headphoneFit, .restore:
+            adoptLive()
+        }
+    }
+
+    private func adoptLive() {
+        slotLoad = nil
+        guard base != nil, !suspended else { return }
+        rebase(controller.bands, controller.preGain)
+        publishState()
+    }
+
+    private func yieldToPick() {
+        guard referenceActive else { return }
+        autoFit = false
+        paused = false
+        retarget()
+        controller.announce(Self.pickedNote)
+        if !wantsFollow { clearFollowState() }
+        publishState()
+        schedulePersist()
+    }
+
+    private func awaitSlot(fromDevice: Bool) {
+        var pending = SlotLoad(fromDevice: fromDevice, base: nil,
+                               followed: slotLoad?.followed ?? [])
+        pending.base = slotLoad?.base
+        if hasWritten, let base, let lastWritten {
+            pending.base = Written(bands: base, preGain: baseGain, at: lastWritten.at)
+            pending.followed = [lastWritten] + recent.reversed()
+        }
+        slotLoad = pending
+        hasWritten = false
+        lastWritten = nil
+        recent.removeAll()
+        awaitingReadback = true
+    }
+
+    private func ageSlotLoad() {
+        guard var pending = slotLoad else { return }
+        pending.age += 1
+        if pending.age < Self.oldReadbackTicks {
+            slotLoad = pending
+            return
+        }
+        slotLoad = nil
+        guard awaitingReadback, let held = pending.held else { return }
+        if pending.fromDevice, let last = pending.followed.first {
+            lastWritten = last
+            hasWritten = true
+            settled = false
+            awaitingReadback = false
+        } else {
+            rebase(held.bands, held.preGain)
         }
     }
 
@@ -437,13 +501,8 @@ final class EqAutomation: ObservableObject {
         settled = false
     }
 
-    private func isEcho(_ bands: [QxEqBandValue], _ preGain: Double) -> Bool {
-        let now = Date()
-        var candidates: [(bands: [QxEqBandValue], preGain: Double)] = []
-        if let lastWritten { candidates.append((lastWritten.bands, lastWritten.preGain)) }
-        candidates += recent.filter { now.timeIntervalSince($0.at) <= Self.echoWindow }
-            .map { ($0.bands, $0.preGain) }
-        if let base { candidates.append((base, baseGain)) }
+    private func matches(_ bands: [QxEqBandValue], _ preGain: Double,
+                         _ candidates: [Written]) -> Bool {
         let sameLayout = candidates.filter { ReferenceFollower.sameLayout(bands, $0.bands) }
         guard !sameLayout.isEmpty else { return false }
         let tolerance = Self.echoToleranceDb
@@ -453,9 +512,32 @@ final class EqAutomation: ObservableObject {
         return bandsEcho && sameLayout.contains { abs(preGain - $0.preGain) <= tolerance }
     }
 
+    private func isEcho(_ bands: [QxEqBandValue], _ preGain: Double) -> Bool {
+        let now = Date()
+        var candidates = recent.filter { now.timeIntervalSince($0.at) <= Self.echoWindow }
+        if let lastWritten { candidates.append(lastWritten) }
+        if let base { candidates.append(Written(bands: base, preGain: baseGain, at: now)) }
+        return matches(bands, preGain, candidates)
+    }
+
+    private func isFromBeforeTheLoad(_ bands: [QxEqBandValue], _ preGain: Double) -> Bool {
+        guard let pending = slotLoad, let old = pending.base, !pending.followed.isEmpty
+        else { return false }
+        if ReferenceFollower.sameQuantized(bands, old.bands),
+           ReferenceFollower.quantized(preGain) == ReferenceFollower.quantized(old.preGain) {
+            return false
+        }
+        return matches(bands, preGain, pending.followed + [old])
+    }
+
     private func handleReadback(_ bands: [QxEqBandValue], _ preGain: Double) {
-        guard base != nil, !suspended else { return }
+        guard !suspended, base != nil || awaitingReadback else { return }
+        if isFromBeforeTheLoad(bands, preGain) {
+            slotLoad?.held = Written(bands: bands, preGain: preGain, at: Date())
+            return
+        }
         if awaitingReadback || !hasWritten || lastWritten == nil {
+            slotLoad?.held = nil
             rebase(bands, preGain)
             publishState()
             return
@@ -488,6 +570,7 @@ final class EqAutomation: ObservableObject {
 
     func tick(_ ctx: Context) {
         lastContext = ctx
+        ageSlotLoad()
         stepTrim(ctx)
         followTick()
         ticksSinceSave += 1
@@ -542,6 +625,7 @@ final class EqAutomation: ObservableObject {
         if base == nil { rebase(controller.bands, controller.preGain) }
         observeController()
         guard base != nil, !awaitingReadback else { return }
+        if !hasWritten, !controller.commitPendingSave() { return }
         followStep()
     }
 

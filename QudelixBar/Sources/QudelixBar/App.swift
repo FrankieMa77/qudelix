@@ -262,7 +262,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             result, name in
             guard let controller, controller.canWriteNow,
                   controller.apply(result.file, named: name,
-                                   undoLabel: "correction for \(name)") else { return false }
+                                   undoLabel: "correction for \(name)",
+                                   headphoneFit: true) else { return false }
             controller.landReference(ReferenceCurve(file: result.file, source: "AutoEq optimizer",
                                                     headphone: name))
             var parts = [result.provenance]

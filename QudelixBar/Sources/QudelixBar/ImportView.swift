@@ -161,7 +161,7 @@ struct ImportView: View {
             do {
                 let result = try await source.correction(for: candidate, shapedFor: limits,
                                                          options: options)
-                if controller.apply(result.file, named: candidate.title) {
+                if controller.apply(result.file, named: candidate.title, headphoneFit: true) {
                     controller.landReference(ReferenceCurve(
                         file: result.file, source: source.displayName,
                         headphone: candidate.title, options: options))
