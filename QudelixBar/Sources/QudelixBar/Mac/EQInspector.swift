@@ -24,27 +24,6 @@ private struct InkFlood: View, Animatable {
     }
 }
 
-@MainActor
-private final class MouseRelease {
-    private var monitor: Any?
-
-    func wait(_ done: @escaping () -> Void) {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
-            MainActor.assumeIsolated {
-                self?.end()
-                done()
-            }
-            return event
-        }
-    }
-
-    func end() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-    }
-}
-
 struct EQInspector: View {
     let index: Int
     let band: QxEqBandValue
@@ -52,7 +31,6 @@ struct EQInspector: View {
     let following: Bool
     let locked: Bool
     @EnvironmentObject private var controller: QudelixController
-    @State private var release = MouseRelease()
 
     var body: some View {
         let region = Region.of(Double(band.freq))
@@ -89,7 +67,7 @@ struct EQInspector: View {
         .frame(width: Metric.width, height: 80, alignment: .top)
         .background { InkFlood(place: Double(region.rawValue)).motion(Motion.wipe, value: region) }
         .disabled(locked)
-        .onDisappear { release.end() }
+        .onDisappear { editing = nil }
     }
 
     private var typeMenu: some View {
@@ -129,7 +107,8 @@ struct EQInspector: View {
                                  $0.freq = EQCurveView.clampedFrequency(Double($0.freq) * pow(2, steps / 24),
                                                                         forBand: index, in: controller.bands)
                              }
-                         })
+                         },
+                         dragEnded: { editing = nil })
                 .frame(width: 124, alignment: .leading)
             ReadoutField(title: "Band \(index + 1) gain", shown: gain, unit: "dB",
                          spoken: editsGain ? gain + " dB" : gain, entry: String(format: "%.1f", band.gain),
@@ -139,7 +118,8 @@ struct EQInspector: View {
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseGain,
                                                  format: { String(format: "%.1f", $0) }).change
                          },
-                         nudge: { steps in drag { $0.gain = EQBands.gain($0.gain + steps * 0.1) } })
+                         nudge: { steps in drag { $0.gain = EQBands.gain($0.gain + steps * 0.1) } },
+                         dragEnded: { editing = nil })
                 .frame(width: 126, alignment: .leading)
                 .disabled(!editsGain)
             ReadoutField(title: "Band \(index + 1) Q", shown: NumberEntry.formatQ(band.q), unit: "Q",
@@ -150,7 +130,8 @@ struct EQInspector: View {
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseQ,
                                                  format: NumberEntry.formatQ).change
                          },
-                         nudge: { steps in drag { $0.q = EQBands.q($0.q + steps * 0.05) } })
+                         nudge: { steps in drag { $0.q = EQBands.q($0.q + steps * 0.05) } },
+                         dragEnded: { editing = nil })
                 .frame(width: 92, alignment: .leading)
         }
     }
@@ -162,11 +143,7 @@ struct EQInspector: View {
     }
 
     private func drag(_ change: (inout QxEqBandValue) -> Void) {
-        if NSApp.currentEvent?.type == .leftMouseDragged {
-            editing = index
-            let editing = $editing
-            release.wait { editing.wrappedValue = nil }
-        }
+        if NSApp.currentEvent?.type == .leftMouseDragged { editing = index }
         controller.editBand(index, change)
     }
 }

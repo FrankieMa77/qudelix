@@ -549,6 +549,7 @@ final class ScrubView: NSView {
     var click: () -> Void = {}
     var scrub: (Double) -> Void = { _ in }
     var enabled = true { didSet { if enabled != oldValue { window?.invalidateCursorRects(for: self) } } }
+    var ended: () -> Void = {}
     private var start: CGFloat?
     private var steps = 0.0
     private var moved = false
@@ -561,7 +562,20 @@ final class ScrubView: NSView {
         if enabled { addCursorRect(bounds, cursor: .resizeUpDown) }
     }
 
+    private func finish() {
+        let dragged = start != nil && moved
+        start = nil
+        moved = false
+        if dragged { ended() }
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil, start != nil, moved { ended() }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        finish()
         start = enabled ? event.locationInWindow.y : nil
         steps = 0
         moved = false
@@ -579,7 +593,7 @@ final class ScrubView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         let isClick = start != nil && !moved && bounds.contains(convert(event.locationInWindow, from: nil))
-        start = nil
+        finish()
         if isClick { click() }
     }
 }
@@ -588,12 +602,14 @@ struct ScrubArea: NSViewRepresentable {
     let help: String
     let click: () -> Void
     let scrub: (Double) -> Void
+    var ended: () -> Void = {}
 
     func makeNSView(context: Context) -> ScrubView { ScrubView() }
 
     func updateNSView(_ view: ScrubView, context: Context) {
         view.click = click
         view.scrub = scrub
+        view.ended = ended
         view.enabled = context.environment.isEnabled
         view.toolTip = help.isEmpty ? nil : help
     }
@@ -609,6 +625,7 @@ struct ReadoutField: View {
     let commit: () -> (Double) -> Void
     let read: (_ typed: String, _ shown: String) -> Double?
     let nudge: (Double) -> Void
+    var dragEnded: (() -> Void)?
     @State private var text: String?
     @State private var started: (entry: String, commit: (Double) -> Void)?
     @State private var returnsFocus = false
@@ -658,7 +675,7 @@ struct ReadoutField: View {
                 Text(verbatim: unit.uppercased()).font(Face.label)
             }
             .fixedSize()
-            .overlay { ScrubArea(help: help, click: begin, scrub: nudge) }
+            .overlay { ScrubArea(help: help, click: begin, scrub: nudge, ended: { dragEnded?() }) }
             .focusable(enabled, interactions: .edit)
             .focused($focused)
             .focusEffectDisabled()
