@@ -1,7 +1,7 @@
 import Foundation
 
 enum EqBaseEvent: Equatable {
-    case slotLoad, deviceSlot, fit, headphoneFit, cleared, group, restore, undoRedo, kept, reset
+    case slotLoad, profileLoad, deviceSlot, fit, headphoneFit, cleared, group, restore, undoRedo, kept, reset
 }
 
 @MainActor

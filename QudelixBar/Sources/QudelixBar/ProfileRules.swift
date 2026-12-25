@@ -135,8 +135,10 @@ final class ProfileRules: ObservableObject {
     }
 
     var onApplyPreset: ((Int) -> Bool)?
+    var onApplyAutomatically: ((Int) -> Bool)?
     var presetLabel: ((Int) -> String)?
     var canApplyNow: (() -> Bool)?
+    var deviceReady: (() -> Bool)?
 
     private struct Evaluation: Equatable {
         var uid: String
@@ -196,10 +198,10 @@ final class ProfileRules: ObservableObject {
         }
         if rule.automatic, rule.confirmed, standing == .matches,
            canApplyNow?() == true,
-           onApplyPreset?(rule.presetIndex) == true {
+           (onApplyAutomatically ?? onApplyPreset)?(rule.presetIndex) == true {
             suggestion = nil
         } else {
-            if rule.automatic, rule.confirmed, standing == .matches {
+            if rule.automatic, rule.confirmed, standing == .matches, deviceReady?() != true {
                 deferredAutomaticUID = uid
             }
             suggestion = Suggestion(outputUID: uid, outputName: rule.outputName,
@@ -226,6 +228,10 @@ final class ProfileRules: ObservableObject {
         guard let uid = deferredAutomaticUID, uid == currentOutputUID,
               suggestion?.outputUID == uid else { return }
         evaluate(uid: uid)
+    }
+
+    func userPicked() {
+        dismissSuggestion()
     }
 
     private func renameKnownRule(uid: String, to name: String) {

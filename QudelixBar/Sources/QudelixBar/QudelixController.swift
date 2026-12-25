@@ -155,6 +155,8 @@ final class QudelixController: ObservableObject {
     var onFlashCommitted: (() -> Void)?
     var onSessionBegin: (() -> Void)?
     var onSessionEnd: (() -> Void)?
+    var onUserPick: (() -> Void)?
+    var slotReported: Bool { slotReportSeen }
     var onReferenceLanded: ((ReferenceCurve, QxEqGroup) -> Void)?
 
     var userBands: [QxEqBandValue] { baseProvider?()?.bands ?? bands }
@@ -350,6 +352,7 @@ final class QudelixController: ObservableObject {
 
     private func step(from source: inout [EqEdit], to destination: inout [EqEdit]) {
         guard canWriteEq, !byEarSessionActive, var entry = source.popLast() else { return }
+        onUserPick?()
         var here = currentEqEdit
         here.label = entry.label
         destination.append(here)
@@ -399,6 +402,7 @@ final class QudelixController: ObservableObject {
 
     private struct PendingLoad {
         var slot: Int
+        var automatic: Bool
         var before: BeforeLoad
     }
 
@@ -408,10 +412,12 @@ final class QudelixController: ObservableObject {
         var redo: [EqEdit]
         var wroteOnOurOwn: Bool
         var deviceSlotCustom: Bool
+        var restoreOpen: Bool
     }
 
     private var pendingLoads: [PendingLoad] = []
     private var loadLanded = false
+    private var landedAutomatically = false
     private var loadWait: Task<Void, Never>?
     var loadPending: Bool { !pendingLoads.isEmpty }
     private static let slotEchoWait: TimeInterval = 2
@@ -1242,6 +1248,7 @@ final class QudelixController: ObservableObject {
         slotEdited = false
         wroteOnOurOwn = false
         deviceSlotCustom = false
+        if alreadyReported { onUserPick?() }
         if alreadyReported, presetRead {
             refreshPresetFromDevice()
             onBaseEvent?(.deviceSlot)
@@ -1256,6 +1263,7 @@ final class QudelixController: ObservableObject {
         slotEdited = false
         wroteOnOurOwn = false
         deviceSlotCustom = false
+        if alreadyReported { onUserPick?() }
         if alreadyReported, presetRead {
             refreshPresetFromDevice()
             onBaseEvent?(.deviceSlot)
@@ -1267,6 +1275,7 @@ final class QudelixController: ObservableObject {
         let load = pendingLoads.removeFirst()
         if idx == load.slot || (idx == 255 && slotEdited) {
             loadLanded = true
+            landedAutomatically = load.automatic
         } else {
             if pendingLoads.isEmpty {
                 putBack(load.before)
@@ -1294,6 +1303,10 @@ final class QudelixController: ObservableObject {
         wroteOnOurOwn = before.wroteOnOurOwn
         deviceSlotCustom = before.deviceSlotCustom
         lastEditLabel = ""
+        if before.restoreOpen {
+            restoreDecidedGroups.remove(eqGroup.rawValue)
+            restoreIfNeeded()
+        }
     }
 
     private func settleLoad() {
@@ -1303,7 +1316,7 @@ final class QudelixController: ObservableObject {
         loadLanded = false
         assembler.reset()
         transportSend(.reqEqPreset, [eqGroup.requestMask])
-        onBaseEvent?(.slotLoad)
+        onBaseEvent?(landedAutomatically ? .profileLoad : .slotLoad)
     }
 
     private func awaitLoadAnswer() {
@@ -1311,6 +1324,7 @@ final class QudelixController: ObservableObject {
         loadWait = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.slotEchoWait))
             guard let self, !Task.isCancelled, self.loadPending else { return }
+            self.landedAutomatically = self.pendingLoads.last?.automatic ?? false
             self.pendingLoads = []
             self.loadLanded = true
             self.settleLoad()
@@ -1318,6 +1332,7 @@ final class QudelixController: ObservableObject {
     }
 
     func keptSessionResult() {
+        onUserPick?()
         onBaseEvent?(.kept)
     }
 
@@ -1543,17 +1558,20 @@ final class QudelixController: ObservableObject {
     }
 
     @discardableResult
-    func loadPreset(_ index: Int) -> Bool {
+    func loadPreset(_ index: Int, automatic: Bool = false) -> Bool {
         guard canWriteEq, !refuseDuringSession(),
               (0..<Self.presetCount).contains(index) else { return false }
+        if !automatic { onUserPick?() }
         let followed = baseProvider?()
         if let base = followed {
             writeFollowed(bands: base.bands, preGain: base.preGain)
         }
         flushPendingEqSends()
         let before = BeforeLoad(edit: currentEqEdit, undo: undoStack, redo: redoStack,
-                                wroteOnOurOwn: wroteOnOurOwn, deviceSlotCustom: deviceSlotCustom)
-        checkpoint("load \(presetLabel(index))", discrete: true)
+                                wroteOnOurOwn: wroteOnOurOwn, deviceSlotCustom: deviceSlotCustom,
+                                restoreOpen: !restoreDecidedGroups.contains(eqGroup.rawValue))
+        restoreDecidedGroups.insert(eqGroup.rawValue)
+        if presetRead { checkpoint("load \(presetLabel(index))", discrete: true) }
         eqSourceName = presetLabel(index)
         requestedCorrection = nil
         sourceCurve = nil
@@ -1566,7 +1584,7 @@ final class QudelixController: ObservableObject {
         deviceSlotCustom = false
         awaitSlotEcho(index, marks: false)
         mutedBands = [:]
-        pendingLoads.append(PendingLoad(slot: index, before: before))
+        pendingLoads.append(PendingLoad(slot: index, automatic: automatic, before: before))
         awaitLoadAnswer()
         transportSend(.loadEqPreset, [UInt8(index)])
         transportSend(.reqDevConfig, [QxConfigMask.sys2 | QxConfigMask.eq])
@@ -1579,6 +1597,7 @@ final class QudelixController: ObservableObject {
 
     func flatten() {
         guard canWriteEq, !refuseDuringSession() else { return }
+        onUserPick?()
         checkpoint("flatten", discrete: true)
         suppressUndo = true
         defer { suppressUndo = false }
@@ -1596,6 +1615,7 @@ final class QudelixController: ObservableObject {
 
     func resetBandLayout() {
         guard canWriteEq, !refuseDuringSession() else { return }
+        onUserPick?()
         checkpoint("reset band layout", discrete: true)
         suppressUndo = true
         defer { suppressUndo = false }
@@ -1761,6 +1781,7 @@ final class QudelixController: ObservableObject {
             return false
         }
         let fitted = file.fitted(toBandCount: bandCount)
+        onUserPick?()
         checkpoint(undoLabel, discrete: true)
         suppressUndo = true
         defer { suppressUndo = false }

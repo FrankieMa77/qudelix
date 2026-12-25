@@ -20,6 +20,15 @@ final class ProfileRulesLink {
         rules.onApplyPreset = { [weak controller] index in
             controller?.loadPreset(index) ?? false
         }
+        rules.onApplyAutomatically = { [weak controller] index in
+            controller?.loadPreset(index, automatic: true) ?? false
+        }
+        controller.onUserPick = { [weak rules] in rules?.userPicked() }
+        rules.deviceReady = { [weak controller] in
+            guard let controller else { return false }
+            return controller.canWriteNow && !controller.byEarSessionActive
+                && !controller.eqSettling && controller.slotReported
+        }
         rules.presetLabel = { [weak controller] index in
             controller?.presetLabel(index) ?? "Preset \(index + 1)"
         }

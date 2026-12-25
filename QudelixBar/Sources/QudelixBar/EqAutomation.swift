@@ -435,6 +435,9 @@ final class EqAutomation: ObservableObject {
             yieldToPick()
             guard wantsFollow else { return }
             awaitSlot(fromDevice: event == .deviceSlot)
+        case .profileLoad:
+            guard wantsFollow else { return }
+            awaitSlot(fromDevice: false)
         case .fit, .cleared, .undoRedo, .kept:
             yieldToPick()
             adoptLive()
