@@ -30,7 +30,17 @@ extension ShotRig {
         ]
     }
 
+    func live() {
+        let held = controller
+        library.currentCurve = { [weak held] in
+            guard let held, held.canWriteNow, !held.bands.isEmpty else { return nil }
+            return PresetLibrary.LiveCurve(bands: held.bands, preGain: held.preGain, group: held.eqGroup,
+                                           sourceName: nil)
+        }
+    }
+
     func saved(message: String? = nil) {
+        live()
         library.previewSet(presets: savedPresets(), headphoneName: ShotRig.headphone, message: message)
     }
 
@@ -104,7 +114,10 @@ extension Shot {
             rig.saved()
             rig.forms.library.showOthers = true
         },
-        libraryShot("library-empty") { $0.library.previewSet(presets: []) },
+        libraryShot("library-empty") { rig in
+            rig.live()
+            rig.library.previewSet(presets: [])
+        },
         libraryShot("library-rename") { rig in
             rig.saved()
             rig.forms.library.renaming = rig.library.presets.first { $0.name == "Late night" }?.id
