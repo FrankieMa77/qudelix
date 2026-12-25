@@ -144,9 +144,9 @@ struct PaneHost: View {
                 DeviceAbsence()
             }
         case .presets:
-            ScrollView { PresetsView(part: $part).padding(14) }
+            PresetsView(part: $part)
         case .importing:
-            ScrollView { PresetsView(part: .constant(2)).padding(14) }
+            PresetsView(part: .constant(2))
         case .tune:
             if controller.isReady {
                 ScrollView { TuneView().padding(14) }
