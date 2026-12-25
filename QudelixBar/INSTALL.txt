@@ -1,4 +1,4 @@
-Qudelix for macOS 1.6.3
+Qudelix for macOS 1.7.0
 =======================
 An unofficial menu bar app for configuring the Qudelix 5K over USB or
 Bluetooth.
@@ -53,13 +53,13 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, so the
 "Open Anyway" click above is pure trust. Every release publishes a SHA-256 for
 the DMG. Check the file you downloaded against it:
 
-   shasum -a 256 /path/to/Qudelix-1.6.3.dmg
+   shasum -a 256 /path/to/Qudelix-1.7.0.dmg
 
 Compare that string to the one in the release notes; they must match exactly.
-If a Qudelix-1.6.3.dmg.sha256 file came with the download, this does the same
+If a Qudelix-1.7.0.dmg.sha256 file came with the download, this does the same
 comparison for you and prints "OK":
 
-   cd ~/Downloads && shasum -a 256 -c Qudelix-1.6.3.dmg.sha256
+   cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.0.dmg.sha256
 
 Reading this from inside the mounted DMG? Then the hash is deliberately not
 here — it lives on the release page, because a checksum shipped inside the file
@@ -73,7 +73,7 @@ USING IT
 --------
 Connect the 5K by USB, or just have it powered on nearby for Bluetooth. The app
 connects on its own and prefers USB when both are available; the menu bar icon
-fills in when it is talking to the device. Click it for:
+is faded until it talks to the device. Click it for:
 
   - Live status: battery, charging, firmware, sample rate, input source
   - Volume slider and mute, USB sample rate control
@@ -90,7 +90,7 @@ fills in when it is talking to the device. Click it for:
   - Profiles that pair an output device with a preset
   - Per-app EQ: a second curve for one app, applied on the Mac before the
     audio reaches the 5K
-  - Tune: find the EQ you prefer by ear, four ways
+  - Tune: find the EQ you prefer by ear, five ways
   - Stage and Level: a soundstage with crossfeed by band, balance, loudness
     compensation, dynamic bass, your own impulse response and a true-peak
     limiter, plus a listening-level meter with an estimate of the level at
@@ -98,7 +98,7 @@ fills in when it is talking to the device. Click it for:
   - A guard for the Bluetooth link: it tells you when an app grabs the
     headset microphone and drops the link to the voice codec, or fixes it
   - Device settings: channel trim, volume limit, DAC filter
-  - A diagnostics panel showing every packet exchanged with the device
+  - Diagnostics in the Device tab, showing every packet exchanged with the device
 
 Either link carries the same commands: USB HID over the vendor interface, or
 Bluetooth LE with the same packets tunnelled inside Qualcomm GAIA frames.
@@ -116,9 +116,10 @@ Since you are being asked to bypass Gatekeeper on trust, here is every bit of
 network and disk activity in the app:
 
   - It contacts three hosts, each only when you ask: raw.githubusercontent.com
-    and autoeq.app when you open the Import pane or name your headphones, to
-    fetch the headphone list and the correction you pick; api.github.com when
-    you press Check in the About panel, to read the latest release number.
+    and autoeq.app when you open Find in the Presets tab or name your
+    headphones, to fetch the headphone list and the correction you pick;
+    api.github.com when you press Check in the Device tab, to read the latest
+    release number.
     Nothing is contacted at launch.
   - The AI preset studio adds one more, and only if you use it: the provider
     you picked (api.mistral.ai, api.openai.com, api.anthropic.com or
@@ -151,7 +152,7 @@ REQUIREMENTS
 TROUBLESHOOTING
 ---------------
 Nothing appears when the device is plugged in:
-  Open the Diagnostics section in the popover. It logs every packet. The same
+  Open Device tab, This app, Diagnostics. It logs every packet. The same
   log is written to ~/Library/Logs/QudelixBar.log.
 
 The device disappears from USB, or the app shows write errors:

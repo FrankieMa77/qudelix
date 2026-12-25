@@ -28,13 +28,17 @@ right.
 
 ## Screenshots
 
-| Equalizer | Presets | Import |
+| Equalizer | Presets | Find |
 |---|---|---|
-| ![Equalizer](docs/screenshots/equalizer.png) | ![Presets](docs/screenshots/presets.png) | ![Import](docs/screenshots/import.png) |
+| ![Equalizer](docs/screenshots/equalizer.png) | ![Presets](docs/screenshots/presets.png) | ![Find](docs/screenshots/find.png) |
 
 | Tune | Stage | Level |
 |---|---|---|
 | ![Tune](docs/screenshots/tune.png) | ![Stage](docs/screenshots/stage.png) | ![Level](docs/screenshots/level.png) |
+
+| Device |
+|---|
+| ![Device](docs/screenshots/device.png) |
 
 ## Features
 
@@ -44,19 +48,20 @@ right.
 - **Volume** control with mute
 - **Sample rate** — set the rate macOS runs the 5K at, change which rates the
   device offers, or let the app match the rate to what you're playing (see below)
-- **10-band parametric EQ** editor: filter type, frequency, gain, Q, plus pre-gain
-- **20-band mode** — switch between 10 and 20 bands from the EQ pane; the app
+- **10-band parametric EQ** editor: a fader for every band under the response
+  graph, with the chosen band's filter type, frequency, gain and Q always shown
+  above the faders, plus pre-gain; a table of all bands is one click away
+- **20-band mode** — switch between 10 and 20 bands in the EQ tab; the app
   also follows a switch made anywhere else
 - **Live response curve** showing the combined filter shape, and — after an
   import the device could not take exactly — the requested shape behind it, so
   you can see where the two part company
-- **Auto-fit and Auto-trim** — a green reference line behind your bands (the
+- **Auto-fit and Auto-trim** — a dashed reference line behind your bands (the
   last AutoEq fit, or your own EQ plus Auto-trim), the 5K's gains following it
   on their own, and a trim that learns your usual tonal balance and nudges each
   track toward it — your saved presets untouched until you press Keep (see below)
-- **Curve editing** — drag a band's dot to shape it, click one to open an
-  inspector for its filter type, gain and Q under the graph, double-click to
-  clear it; undo and redo throughout
+- **Curve editing** — drag a band's dot to shape it, click one to choose it,
+  double-click to clear it; undo and redo throughout
 - **Auto pre-gain** — works out how much the boosted bands need pulling back
   and offers the number, rather than moving it for you
 - **Per-band mute** for an instant A/B of one band; the gain is kept, and a
@@ -82,14 +87,14 @@ right.
   AI provider of your choosing on your own API key. It researches the model
   once and caches what it learned, then designs one of fifteen kinds of preset
   and shows it as a draft you can audition on the 5K, keep in the library, or
-  write into a device slot. Folded away by default and silent until you press
+  write into a device slot. It is in Presets, silent until you press
   **Generate**; the key lives in the Keychain and nowhere else. **Correction**
   needs no provider at all when the AutoEq project has measured your model.
   See [Privacy](#privacy) for exactly what is contacted and what is sent
 - **Device settings** — channel trim, volume limit and the DAC reconstruction
   filter, all stored on the 5K itself
 - **Export** your EQ in the standard parametric format
-- **Update check** in the About panel — on request only, never in the background
+- **Update check** in the Device tab — on request only, never in the background
 - **Tune** — find the EQ you actually prefer, by ear (see below)
 - **Stage** — a soundstage for headphones: width, crossfeed by band, balance,
   dialogue lift and room, with a true-peak limiter, loudness compensation,
@@ -110,7 +115,8 @@ right.
   measured a cutoff,
   an import can also be told to stop correcting there, rather than spending
   filters and headroom on frequencies the source has already discarded
-- **Diagnostics panel** logging every packet exchanged with the device
+- **Diagnostics** in the Device tab, logging every packet exchanged with the
+  device
 
 Works over **USB or Bluetooth**. USB is used whenever the 5K is plugged in;
 otherwise the app controls the device over Bluetooth LE. Either way it only
@@ -121,6 +127,30 @@ on its way to the output device (the 5K's own EQ still runs on the device,
 untouched). Two others listen to the audio without altering it, and one of
 those is on by default — all four are described under
 [The audio tap](#the-audio-tap).
+
+## The window
+
+The menu bar icon opens one window of a fixed size with six tabs. The volume,
+the active preset and the messages stay visible on every tab.
+
+- **EQ** — the response graph, the bands, pre-gain, Auto-fit and Auto-trim.
+- **Presets** — the 20 device slots, the library, Find, the AI studio and
+  per-app EQ.
+- **Tune** — five ways to find the EQ you prefer by ear.
+- **Stage** — the soundstage applied on the Mac.
+- **Level** — the output level, the signal path, quality detection and the
+  listening history.
+- **Device** — the 5K's own settings, the battery graph, the update check and
+  diagnostics.
+
+Color means frequency: orange is sub bass (below 60 Hz), yellow bass (60 to
+200 Hz), green low mids (200 to 500 Hz), mint mids (500 Hz to 1.2 kHz), blue
+high mids (1.2 to 2.5 kHz), violet presence (2.5 to 6 kHz) and pink air (6 kHz
+and up).
+
+Keys: **⌘1** to **⌘6** choose a tab, **⌘Z** and **⇧⌘Z** undo and redo, the
+arrow keys move a selected band on the graph, and **Escape** cancels a typed
+value or stops a running test.
 
 ## Install
 
@@ -143,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.6.3.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.0.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -151,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.6.3.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.0.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -300,10 +330,10 @@ correct", which the app will tell you plainly rather than inventing a curve.
 
 macOS runs a USB DAC at **one fixed rate** and resamples everything else to it.
 Unlike iOS it never switches that rate to match what you're playing, so a 5K
-parked at 96 kHz plays every 44.1 kHz album through a resampler. The row under
-the volume slider fixes that without a trip to Audio MIDI Setup.
+parked at 96 kHz plays every 44.1 kHz album through a resampler. The rate in the
+header is a menu that fixes that without a trip to Audio MIDI Setup.
 
-![Sample rate row](docs/screenshots/equalizer.png)
+![The rate menu is in the header](docs/screenshots/equalizer.png)
 
 **Pick a rate.** 44.1 / 48 / 88.2 / 96 kHz, applied instantly. Match it to what
 you listen to — most music is 44.1 kHz, most video 48 kHz — and the system stops
@@ -311,19 +341,20 @@ resampling.
 
 **Change what the 5K offers.** The device decides which rates it advertises to
 the Mac, and it can be pinned to a single one; if yours is, macOS has nothing
-else to offer and the picker will show only that rate. The label at the end of
-the row says which rates the device is currently offering and changes it. The
-5K restarts its USB connection to re-enumerate, so audio drops for a second or
-two and the app reconnects on its own.
+else to offer and the menu will show only that rate. Which rates the device
+offers is chosen in the **Device** tab. The 5K restarts its USB connection to
+re-enumerate, so audio drops for a second or two and the app reconnects on its
+own.
 
-**Or let it follow the music.** With **Auto rate** ticked, the app measures
+**Or let it follow the music.** With **Auto rate** switched on in that menu
+(the same switch as **Match rate** in the Level tab), the app measures
 what's playing and matches the rate to it: lossless → 44.1 kHz, lossy → the rate
 you last chose yourself, content that genuinely extends beyond the 44.1 family →
 96 kHz. It only acts on a verdict that has held for ten seconds, leaves at least
 45 seconds between changes, and never switches while the Soundstage is on
-(that path resamples anyway). The row narrates every state in plain words —
+(that path resamples anyway). The app narrates every state in plain words —
 "listening to what's playing…", "lossless — set 44.1 kHz automatically",
-"lossy — keeping your rate" — so nothing happens silently. Untick it and the
+"lossy — keeping your rate" — so nothing happens silently. Switch it off and the
 rate stays exactly where you put it.
 
 How the detection decides is described under [Level](#level); the short version
@@ -340,9 +371,9 @@ charge drops to 20% the icon is joined by the level itself, so a glance at the
 corner of the screen is enough. Hovering shows charge, the active preset and
 which link is carrying the connection.
 
-**In the popover.** The header pill shows the percentage, orange at 20% and red
-at 10%, with the state spelled out in the line underneath. Click the pill for
-the discharge graph: the level over the last 6 hours, 24 hours or 7 days,
+**In the window.** The battery in the header shows the percentage, and is
+marked when it runs low. Click it for the discharge graph in **Device →
+Battery**: the level over the last 6 hours, 24 hours or 7 days,
 charging stretches shaded, breaks where the 5K was away, and above it how long
 it has been on battery, the drain in percent per hour and roughly how long is
 left. The app takes the readings itself from the device's reports while it is
@@ -362,7 +393,7 @@ out: mid/side width with a brilliance shelf on the sides, an interaural
 crossfeed (each ear hears a delayed, darkened copy of the other channel — the
 cue that moves sound out of the skull), a mid-only dialogue lift, and sparse
 early reflections with a short diffuse tail. Presets for **Music**, **Movie**
-and **Theater**, plus geometry controls — Distance, Span, Center, Size — and a
+and **Theater**, plus geometry controls — Distance, Span, Centre, Size — and a
 **Night** mode that evens out movie dynamics without touching dialogue.
 
 ![Stage](docs/screenshots/stage.png)
@@ -370,8 +401,8 @@ and **Theater**, plus geometry controls — Distance, Span, Center, Size — and
 Crossfeed can be trimmed by band — below 800 Hz, where it anchors the image;
 between 800 Hz and 4 kHz; and above 4 kHz, where it mostly dulls the treble —
 and a **Balance** pair corrects a headphone whose two sides have drifted, in
-level and in time. Four further stages sit behind the geometry, each off by
-default and each explained on the pane:
+level and in time. Four further stages are each off by default, each with its
+explanation in a tooltip:
 
 - **Loudness** — an equal-loudness contour, sized from how far the estimated
   level at the ear sits below a reference, so quiet listening keeps its bass.
@@ -405,7 +436,8 @@ microphone, the engine steps out of the audio path and comes back when the
 call ends, rather than fighting the link while it renegotiates. Separately, a
 **microphone guard** watches for anything making the headset's microphone the
 Mac's default input — which is what drops the link to the 16 kHz voice codec
-and makes everything sound thin. It can stay off, ask with a banner, or put
+and makes everything sound thin. It can stay off, ask with a message at the
+bottom of the window, or put
 the default input back on the built-in microphone for you; two reverts of the
 same device in two minutes and it stops fighting you.
 
@@ -462,13 +494,13 @@ It is evidence, not proof, and the wording says which:
 - Quiet or dark passages carry no treble to judge at all, and say so.
 
 **Detect stream quality** is on by default, and it is one of the three
-switches that keep a system audio tap open. Untick it and the detector stops;
+switches that keep a system audio tap open. Switch it off and the detector stops;
 what that leaves running is set out below.
 
 ## Auto-fit and Auto-trim
 
 Two ways to let the EQ move on its own, both off until you switch them on.
-Open them from the **Auto…** link beside the pre-gain hint in the EQ pane.
+They are two blocks under the graph in the EQ tab.
 Both work by changing the 5K's band gains a little at a time — the Mac only
 listens, nothing is inserted into the audio path — and neither touches what
 the 5K has saved: your slots and the EQ it boots with stay exactly as you left
@@ -476,25 +508,25 @@ them until you press **Keep**.
 
 ### The reference line
 
-A green dashed line behind your bands shows what the EQ is being held to:
+A dashed line behind your bands shows what the EQ is being held to:
 
 - **AutoEq** — the last AutoEq correction you applied for this EQ layout (from
-  the Import pane, the headphone suggestion, or the **Fit** link on the line,
-  which fits the pair named in the Headphones field in one click and opens the
-  Import pane when the name is ambiguous or not measured).
+  Find in the Presets tab, the headphone suggestion, or the **Fit** button,
+  which fits the pair named in the Headphones field in one click and opens Find
+  in the Presets tab when the name is ambiguous or not measured).
 - **Listening** — your own EQ plus whatever Auto-trim is doing.
 - **Auto** — AutoEq when there is one, otherwise Listening.
 
 ### Auto-fit
 
-Tick **Auto-fit** and the 5K's bands follow the line. Your preset keeps its
+Switch **Auto-fit** on and the 5K's bands follow the line. Your preset keeps its
 filters, frequencies and Qs; only gains move, so a 10-band preset can follow a
 20-band fit and vice versa, as closely as its layout allows (the line under
 the graph says how far off it is). If a layout cannot follow — gains running
 away instead of settling — Auto-fit pauses itself, puts your own EQ back, and
 says so; **Resume** tries again. While it follows, the band editor is
-read-only: **Keep** makes the followed gains your own EQ, or untick Auto-fit to
-go back to yours.
+read-only: **Keep** makes the followed gains your own EQ, or switch Auto-fit off
+to go back to yours.
 
 ### Auto-trim
 
@@ -525,14 +557,14 @@ official Chrome app, a phone) sees your curve, not the followed one.
 
 ## Per-app EQ
 
-The 5K applies one curve to everything it is sent. Under **Presets → Per-app
-EQ** you can give a single app a second curve of its own, applied on the Mac
+The 5K applies one curve to everything it is sent. Under **Presets → Apps**
+you can give a single app a second curve of its own, applied on the Mac
 before the audio ever reaches the device — so a podcast player can run a
 speech-shaped preset while music keeps the curve on the 5K, with no switching
 by hand.
 
 The section lists whatever is playing right now, plus anything you have already
-assigned. Pick a preset from your library for a row, or leave it on **Default**,
+assigned. Pick a preset from your library for a row, or leave it on **No curve**,
 which means no Mac-side curve at all. Up to eight apps can be assigned at once.
 Any library preset can be used here, whichever of the device's two EQ banks it
 was saved for: this chain runs on the Mac and has its own band count, so it is
@@ -600,10 +632,10 @@ than there.
 ## Privacy
 
 - Three hosts are contacted, each only when you ask. `raw.githubusercontent.com`
-  and `autoeq.app` are reached when you open the Import pane or type your
-  headphone name into the Presets library, to fetch the headphone list and the
-  correction you pick. `api.github.com` is reached only when you press
-  **Check** in the About panel, to read the latest release number. Nothing is
+  and `autoeq.app` are reached when you open Find in the Presets tab or type
+  your headphone name into the Presets library, to fetch the headphone list and
+  the correction you pick. `api.github.com` is reached only when you press
+  **Check** in the Device tab, to read the latest release number. Nothing is
   contacted at launch, and there is no background or scheduled check — the
   update check runs once, when you press it, and downloads nothing.
 - **The AI preset studio adds a fourth destination, and only if you use it.**
@@ -710,10 +742,29 @@ than there.
   switch between them made on the 5K itself, while a line is being followed,
   leaves the followed gains in the other layout until the 5K restarts; the
   saved presets are not affected.
-- No auto-update mechanism. The About panel will tell you when a newer release
+- No auto-update mechanism. The Device tab will tell you when a newer release
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.0 — 2026-12-25
+
+- **A new window.** Six tabs in one fixed size: EQ, Presets, Tune, Stage, Level
+  and Device. The volume, the active preset and the messages are visible on
+  every tab, and nothing pushes the controls around any more.
+- **Color means frequency.** Seven colors stand for seven ranges, from sub bass
+  to air, on the graph, the faders and in Tune.
+- **Faders for every band**, 10 or 20, under a much larger graph, with the
+  values of the chosen band above them. The table is still there.
+- **Auto-fit and Auto-trim are on the first page**, with what they are doing in
+  one line each.
+- **Finding a correction is part of Presets.** Choosing a result shows what it is;
+  nothing is written to the 5K until you press Apply.
+- **The 5K's own settings, the battery graph and diagnostics have a tab**, and the
+  battery graph opens with a click on the battery.
+- Undo and redo with ⌘Z and ⇧⌘Z on every tab.
+- Less processor time while the window is open.
+- New app and menu bar icons.
 
 ### 1.6.3 — 2026-11-10
 
