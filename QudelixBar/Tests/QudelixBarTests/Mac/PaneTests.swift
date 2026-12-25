@@ -16,6 +16,14 @@ final class PaneTests: XCTestCase {
     }
 
 
+    func testThereAreSixTabsAndImportIsNotOne() {
+        XCTAssertEqual(PopoverView.Pane.tabs.map(\.rawValue), ["EQ", "Presets", "Tune", "Stage", "Level", "Device"])
+    }
+
+    func testTheMicrophoneModesAreNamedInTheMenu() {
+        XCTAssertEqual(A2dpGuard.Mode.allCases.map(\.label), ["Off", "Ask first", "Fix automatically"])
+    }
+
     func testTheMicrophoneModeReadsAsALabelledSetting() {
         XCTAssertEqual(A2dpGuard.Mode.ask.shortLabel.lowercased(), "ask")
         XCTAssertEqual(A2dpGuard.Mode.fix.shortLabel.lowercased(), "fix")

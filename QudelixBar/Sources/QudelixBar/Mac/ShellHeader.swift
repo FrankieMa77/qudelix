@@ -5,112 +5,266 @@ struct DeviceHeader: View {
     @EnvironmentObject var controller: QudelixController
     @EnvironmentObject var stageState: StageState
     @Environment(\.paneLink) private var link
+    @State private var availableRates: [Double] = []
+    @State private var bitDepth: Int?
 
     var body: some View {
-        HStack(spacing: 11) {
-            ZStack {
-                Circle()
-                    .fill(connected
-                          ? AnyShapeStyle(LinearGradient(colors: [.accentColor, .accentColor.opacity(0.65)],
-                                                         startPoint: .top, endPoint: .bottom))
-                          : AnyShapeStyle(Color.secondary.opacity(0.25)))
-                    .frame(width: 34, height: 34)
-                Image(systemName: "headphones")
-                    .accessibilityHidden(true)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(connected ? .white : .secondary)
+        let device = stageState.qudelixUsbOutput
+        let facts = facts(device)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                nameMenu.frame(height: 30)
+                detail(facts, device: device).frame(height: 20)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            seal
+        }
+        .padding(.horizontal, Metric.margin)
+        .frame(width: Metric.width, height: Metric.header)
+        .onAppear {
+            stageState.checkCallNow()
+            stageState.watcher.refreshNow()
+            readDeviceFacts(stageState.qudelixUsbOutput?.id)
+        }
+        .onChange(of: device?.id) { _, id in readDeviceFacts(id) }
+    }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: deviceName)
-                    .font(.system(size: 13, weight: .semibold))
+    private func readDeviceFacts(_ id: AudioDeviceID?) {
+        availableRates = id.map { AudioOutputs.availableNominalRates($0) } ?? []
+        bitDepth = id.flatMap { AudioOutputs.outputBitDepth($0) }
+    }
+
+    private func status(_ device: AudioOutput?) -> (word: String, sentence: String, cutoffHz: Double?) {
+        RateStatus.make(RateStatus.Facts(
+            detectQuality: stageState.detectQuality,
+            autoRate: stageState.autoRate,
+            callActive: stageState.callActive,
+            failureSummary: stageState.engineFailure?.summary,
+            running: stageState.engine.isRunning,
+            stageEnabled: stageState.stage.enabled,
+            verdict: stageState.qualityVerdict,
+            availableRates: availableRates,
+            manualRate: stageState.manualRate,
+            currentRate: device?.sampleRate ?? 0,
+            autoSetRate: stageState.autoSetRate))
+    }
+
+    private func facts(_ device: AudioOutput?) -> HeaderFacts {
+        HeaderFacts.make(linked: connected, supported: controller.isReady || !connected,
+                         firmware: controller.firmwareVersion, link: controller.link,
+                         usbRate: device?.sampleRate, inputSource: controller.inputSource,
+                         codec: controller.codecLabel, sampleRate: controller.sampleRate,
+                         percent: controller.batteryPercent, charging: controller.charging,
+                         chargerConnected: controller.chargerConnected,
+                         onCall: stageState.callActive, stream: status(device).word)
+    }
+
+    private var nameMenu: some View {
+        let line = statusLine
+        return Menu {
+            Button(line) {}
+                .disabled(true)
+            Button("Re-read the device") { controller.refresh() }
+                .disabled(!connected)
+                .help("Refresh from device")
+            Button("Battery graph") { link.open(.device, 1) }
+            Button("Device settings") { link.open(.device, 0) }
+                .help("Device settings — channel trim, volume limit")
+            if controller.hasPinnedBluetoothDevice {
+                Button("Forget the remembered Bluetooth device") { controller.forgetBluetoothDevice() }
+                    .help("Forget the remembered Bluetooth device and look for another")
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Text(verbatim: deviceName.uppercased())
+                    .font(Face.device)
+                    .foregroundStyle(Tone.text)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                HStack(spacing: 4) {
-                    if let icon = linkIcon {
-                        Image(systemName: icon)
-                            .accessibilityLabel(linkHelp)
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .help(linkHelp)
-                    }
-                    Text(verbatim: statusLine)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                Text(verbatim: "▾").font(Face.label).foregroundStyle(Tone.muted)
             }
-
-            Spacer(minLength: 4)
-
-            if let batt = controller.batteryPercent {
-                Button {
-                    link.open(.device, 1)
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: controller.charging ? "bolt.fill" : batteryIcon(batt))
-                            .accessibilityHidden(true)
-                            .foregroundStyle(batteryColor(batt))
-                        Text("\(batt)%")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(!controller.charging
-                                             && batt <= BatteryAlerts.veryLowThreshold
-                                             ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-                    }
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(AnyShapeStyle(.quaternary.opacity(0.5)), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: batteryAccessibility(batt)))
-                .accessibilityHint("Shows the battery graph")
-                .help(batteryHelp(batt) + "\nClick for the discharge graph")
-            }
-
-            if stageState.callActive {
-                GlyphButton(action: { stageState.releaseCall() }) {
-                    Image(systemName: "phone.badge.waveform.fill")
-                        .accessibilityLabel("On a call — click to end call mode")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.orange)
-                }
-                .help(StagePolicy.callBadgeHelp(stageState.callWitnesses))
-            }
-
-            GlyphButton(action: { controller.refresh() }) {
-                Image(systemName: "arrow.clockwise")
-                    .accessibilityLabel("Re-read the device")
-            }
-            .disabled(!connected)
-            .help("Refresh from device")
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: deviceName))
+            .accessibilityValue(Text(verbatim: line))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .onAppear { stageState.checkCallNow() }
+        .menuStyle(.button)
+        .buttonStyle(.bare)
+        .menuIndicator(.hidden)
+        .help(line)
     }
 
-    private var connected: Bool {
-        if case .connected = controller.connection { return true }
-        return false
+    private func detail(_ facts: HeaderFacts, device: AudioOutput?) -> some View {
+        ViewThatFits(in: .horizontal) {
+            row(facts, device: device, step: 0)
+            row(facts, device: device, step: 1)
+            row(facts, device: device, step: 2)
+        }
     }
+
+    private func row(_ facts: HeaderFacts, device: AudioOutput?, step: Int) -> some View {
+        HStack(spacing: 14) {
+            if let note = facts.note {
+                plain(note)
+            }
+            if let rate = facts.usbRate, let device {
+                rateMenu(device, rate: rate)
+            } else if !facts.words.isEmpty {
+                plain(facts.line(short: step > 0))
+            }
+            if let battery = facts.battery {
+                batteryButton(battery, bare: step > 1)
+            }
+            if facts.onCall {
+                callButton
+            } else if !facts.stream.isEmpty && step < 2 {
+                plain(facts.stream)
+                    .help(device == nil ? "" : status(device).sentence)
+            }
+        }
+        .fixedSize()
+    }
+
+    private func plain(_ text: String) -> some View {
+        Text(verbatim: text.uppercased())
+            .font(Face.label)
+            .foregroundStyle(Tone.secondary)
+            .lineLimit(1)
+            .accessibilityLabel(Text(verbatim: text))
+    }
+
+    private func rateMenu(_ device: AudioOutput, rate: String) -> some View {
+        let playable = StagePolicy.playbackRates(availableRates)
+        let rates = playable.isEmpty ? [device.sampleRate] : playable
+        return Menu {
+            rateChoices(device, rates: rates)
+            Divider()
+            autoRateItems(device)
+            Divider()
+            Button("Detecting without switching is in the Level pane") { link.open(.level, 0) }
+            if controller.usbFsMode != nil {
+                Button("What the 5K offers\u{2026}") { link.open(.device, 0) }
+            }
+        } label: {
+            rateLabel(rate)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bare)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(Self.rateHelp)
+    }
+
+    @ViewBuilder
+    private func rateChoices(_ device: AudioOutput, rates: [Double]) -> some View {
+        if let bits = bitDepth {
+            Button("\(bits)-bit") {}
+                .disabled(true)
+        }
+        ForEach(rates, id: \.self) { value in
+            rateChoice(value, device: device)
+        }
+        if stageState.callActive {
+            Button(Self.pausedForCall) {}
+                .disabled(true)
+        }
+    }
+
+    private func rateChoice(_ value: Double, device: AudioOutput) -> some View {
+        let chosen = Binding<Bool>(get: { device.sampleRate == value },
+                                   set: { _ in stageState.setNominalRate(value, for: device, manual: true) })
+        return Toggle("\(RateStatus.kHz(value)) kHz", isOn: chosen)
+            .disabled(stageState.callActive)
+            .help("The rate macOS runs this output at — the same setting as "
+                  + "Audio MIDI Setup.")
+    }
+
+    @ViewBuilder
+    private func autoRateItems(_ device: AudioOutput) -> some View {
+        let sentence = status(device).sentence
+        let chosen = Binding<Bool>(get: { stageState.qualityMasterOn },
+                                   set: { stageState.setQualityMaster($0) })
+        Toggle("Auto rate", isOn: chosen)
+            .help(Self.autoRateHelp)
+        Button(sentence.prefix(1).uppercased() + sentence.dropFirst()) {}
+            .disabled(true)
+    }
+
+    private func rateLabel(_ rate: String) -> some View {
+        Text(verbatim: "USB · \(rate.uppercased()) ▾")
+            .font(Face.label)
+            .foregroundStyle(Tone.secondary)
+            .frame(height: 20)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "USB sample rate"))
+            .accessibilityValue(Text(verbatim: rate))
+    }
+
+    private static let pausedForCall = "Paused during your call — while the microphone is in use the "
+        + "rate follows the call, and changing it here would cut the call's audio."
+
+    private static let autoRateHelp = "Measures whether what's playing is lossy or lossless "
+        + "and matches the USB rate: lossless → 44.1 kHz "
+        + "(bit-perfect), lossy → the rate you picked. Separate "
+        + "detection/switching toggles live in the Level pane."
+
+    private static let rateHelp = "The rate macOS runs the Qudelix at — the same setting as "
+        + "Audio MIDI Setup. macOS resamples anything at a different "
+        + "rate and never switches this automatically, so match your "
+        + "library: most music is 44.1 kHz, most video 48 kHz. "
+        + "While Soundstage is on, audio is processed on the Mac and "
+        + "resampling happens regardless."
+
+    private func batteryButton(_ battery: HeaderFacts.Battery, bare: Bool) -> some View {
+        Button { link.open(.device, 1) } label: {
+            Text(verbatim: battery.text(bare: bare).uppercased())
+                .font(Face.label)
+                .foregroundStyle(battery.warns ? Tone.sealText : Tone.secondary)
+                .lineLimit(1)
+                .frame(height: 20)
+                .contentShape(Rectangle())
+                .accessibilityLabel(Text(verbatim: batteryAccessibility(battery.percent)))
+                .accessibilityValue(Text(verbatim: battery.word == "plugged in" ? battery.word : ""))
+        }
+        .buttonStyle(.bare)
+        .accessibilityHint("Shows the battery graph")
+        .help(batteryHelp(battery.percent) + "\nClick for the discharge graph")
+    }
+
+    private var callButton: some View {
+        Button { stageState.releaseCall() } label: {
+            Text(verbatim: "ON A CALL")
+                .font(Face.label)
+                .foregroundStyle(Tone.text)
+                .lineLimit(1)
+                .frame(height: 20)
+                .contentShape(Rectangle())
+                .accessibilityLabel(Text(verbatim: "On a call — click to end call mode"))
+        }
+        .buttonStyle(.bare)
+        .help(StagePolicy.callBadgeHelp(stageState.callWitnesses))
+    }
+
+    private var seal: some View {
+        let isOn = controller.eqEnabled && controller.isReady
+        return Button { controller.setEqEnabled(!isOn) } label: {
+            SealFace(isOn: isOn)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "Equalizer"))
+                .accessibilityValue(Text(verbatim: isOn ? "On" : "Off"))
+                .accessibilityAddTraits(.isToggle)
+        }
+        .buttonStyle(.bare)
+        .disabled(!controller.isReady || controller.byEarSessionActive)
+        .help(controller.eqControlsHelp ?? "")
+    }
+
+    private var connected: Bool { controller.isLinked }
     private var deviceName: String {
         guard case .connected(let n) = controller.connection else { return "Qudelix" }
         let cleaned = QudelixController.displayName(A2dpGuard.deviceBaseName(n))
         return cleaned.isEmpty ? "Qudelix" : cleaned
-    }
-    private var linkIcon: String? {
-        switch controller.link {
-        case .usb: return "cable.connector"
-        case .bluetooth: return "antenna.radiowaves.left.and.right"
-        case .none: return nil
-        }
-    }
-    private var linkHelp: String {
-        switch controller.link {
-        case .usb: return "Connected over USB"
-        case .bluetooth: return "Connected over Bluetooth"
-        case .none: return "Not connected"
-        }
     }
     private var statusLine: String {
         Self.statusLine(connected: connected,
@@ -142,21 +296,6 @@ struct DeviceHeader: View {
         if let inputSource, inputSource != "None" { parts.append(inputSource) } else { parts.append("idle") }
         return parts.joined(separator: " · ")
     }
-    private func batteryIcon(_ p: Int) -> String {
-        switch p {
-        case 80...: return "battery.100"
-        case 55..<80: return "battery.75"
-        case 30..<55: return "battery.50"
-        case 10..<30: return "battery.25"
-        default: return "battery.0"
-        }
-    }
-    private func batteryColor(_ p: Int) -> Color {
-        if controller.charging { return .green }
-        if p <= BatteryAlerts.veryLowThreshold { return .red }
-        if p <= BatteryAlerts.lowThreshold { return .orange }
-        return .secondary
-    }
     private func batteryAccessibility(_ p: Int) -> String {
         var text = "Battery \(p) percent"
         if controller.charging {
@@ -187,6 +326,57 @@ struct DeviceHeader: View {
     }
 }
 
+private struct SealFace: View {
+    let isOn: Bool
+
+    var body: some View {
+        ZStack {
+            if isOn {
+                Rectangle().fill(Tone.seal)
+            } else {
+                Rectangle().strokeBorder(Tone.edge, lineWidth: 2)
+            }
+            SealPhones(tone: isOn ? .onSeal : .edge).offset(y: isOn ? 0 : -6)
+            if !isOn {
+                Text(verbatim: "OFF")
+                    .font(Face.region)
+                    .foregroundStyle(Tone.muted)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 3)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct SealPhones: View {
+    let tone: Tone
+
+    private func cup(at x: CGFloat) -> Path {
+        var path = Path()
+        path.addArc(center: CGPoint(x: x, y: 25.5), radius: 3, startAngle: .degrees(180),
+                    endAngle: .degrees(0), clockwise: false)
+        path.addArc(center: CGPoint(x: x, y: 30.5), radius: 3, startAngle: .degrees(0),
+                    endAngle: .degrees(180), clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+
+    var body: some View {
+        Canvas { context, _ in
+            var band = Path()
+            band.addArc(center: CGPoint(x: 22, y: 22), radius: 9.5, startAngle: .degrees(180),
+                        endAngle: .degrees(0), clockwise: false)
+            context.stroke(band, with: .style(tone), lineWidth: 3)
+            for side in [-1.0, 1] {
+                context.fill(Path(CGRect(x: 22 + side * 9.5 - 1.5, y: 21.5, width: 3, height: 3)), with: .style(tone))
+                context.fill(cup(at: 22 + side * 9.3), with: .style(tone))
+            }
+        }
+    }
+}
+
 struct VolumeControl: View {
     @EnvironmentObject var controller: QudelixController
 
@@ -199,7 +389,7 @@ struct VolumeControl: View {
                 .disabled(!linked)
                 .help(controller.muted ? "Unmute" : "Mute")
             InkSlider(title: "Volume in decibels",
-                      value: Binding(get: { controller.volumeDb },
+                      value: Binding(get: { linked ? controller.volumeDb : controller.volumeRange.lowerBound },
                                      set: { controller.setVolume($0) }),
                       range: controller.volumeRange, step: 0.1, keyStep: 1,
                       format: DisplayFormat.accessibleDecibels)
@@ -216,7 +406,8 @@ struct VolumeControl: View {
             .lineLimit(1)
             .fixedSize()
             .frame(width: 66, alignment: .trailing)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: linked ? Num.plain(controller.volumeDb) + " dB" : "–"))
         }
         .padding(.horizontal, Metric.margin)
         .frame(height: Metric.volume)
@@ -225,155 +416,31 @@ struct VolumeControl: View {
 
 struct UsbAudioRow: View {
     @EnvironmentObject var stageState: StageState
-
-    var body: some View {
-        if let device = stageState.qudelixUsbOutput {
-            UsbAudioRateRow(device: device)
-        }
-    }
-}
-
-private struct UsbAudioRateRow: View {
-    let device: AudioOutput
-    @EnvironmentObject var stageState: StageState
     @EnvironmentObject var controller: QudelixController
-    @State private var availableRates: [Double]
-    @State private var bitDepth: Int?
-
-    init(device: AudioOutput) {
-        self.device = device
-        _availableRates = State(initialValue: [device.sampleRate])
-    }
 
     var body: some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 8) {
-                Text("USB audio")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                ratePicker(device)
-                Text("kHz")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-                if let bits = bitDepth {
-                    Text("\(bits)-bit")
-                        .font(.system(size: 9).monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                }
-                if let fsMode = controller.usbFsMode {
-                    Menu {
-                        Section("Rates the 5K offers over USB — changing "
-                                + "restarts its USB connection") {
-                            ForEach(0..<QudelixController.usbFsModeLabels.count,
-                                    id: \.self) { idx in
-                                Button {
-                                    controller.setUsbFsMode(idx)
-                                } label: {
-                                    if idx == fsMode {
-                                        Label(QudelixController.usbFsModeLabels[idx],
-                                              systemImage: "checkmark")
-                                    } else {
-                                        Text(QudelixController.usbFsModeLabels[idx])
-                                    }
-                                }
-                            }
+        if stageState.qudelixUsbOutput != nil, let fsMode = controller.usbFsMode {
+            VStack(alignment: .leading, spacing: 6) {
+                SectionHeader(title: "USB audio")
+                BlockMenu(title: "Rates offered", value: fsMode == 4 ? "all rates" : Self.shortFsLabel(fsMode),
+                          fills: true) {
+                    Section("Rates the 5K offers over USB — changing "
+                            + "restarts its USB connection") {
+                        ForEach(0..<QudelixController.usbFsModeLabels.count, id: \.self) { idx in
+                            Toggle(QudelixController.usbFsModeLabels[idx],
+                                   isOn: Binding(get: { idx == fsMode },
+                                                 set: { _ in controller.setUsbFsMode(idx) }))
                         }
-                    } label: {
-                        Text(fsMode == 4 ? "all rates" : Self.shortFsLabel(fsMode))
-                            .font(.system(size: 10))
-                            .foregroundStyle(fsMode == 4
-                                             ? AnyShapeStyle(.secondary)
-                                             : AnyShapeStyle(Color.cautionText))
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .help(fsMode == 4
-                          ? "The 5K offers all rates over USB."
-                          : "The 5K is pinned to \(QudelixController.usbFsModeLabels[fsMode]) "
-                            + "over USB — macOS can't offer the others until the "
-                            + "device does. Change it here (its USB connection "
-                            + "restarts for a moment).")
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help("The rate macOS runs the Qudelix at — the same setting as "
-                  + "Audio MIDI Setup. macOS resamples anything at a different "
-                  + "rate and never switches this automatically, so match your "
-                  + "library: most music is 44.1 kHz, most video 48 kHz. "
-                  + "While Soundstage is on, audio is processed on the Mac and "
-                  + "resampling happens regardless.")
-
-            HStack(spacing: 8) {
-                Toggle(isOn: Binding(
-                    get: { stageState.qualityMasterOn },
-                    set: { stageState.setQualityMaster($0) })) {
-                    Text("Auto rate")
-                        .font(.system(size: 10))
-                }
-                .toggleStyle(.checkbox)
-                .controlSize(.mini)
-                .help("Measures whether what's playing is lossy or lossless "
-                      + "and matches the USB rate: lossless → 44.1 kHz "
-                      + "(bit-perfect), lossy → the rate you picked. Separate "
-                      + "detection/switching toggles live in the Level pane.")
-                Text(verbatim: autoStatus(current: device.sampleRate))
-                    .font(.system(size: 10))
-                    .foregroundStyle(stageState.qualityVerdict?.isLosslessClass == true
-                                     && stageState.qualityMasterOn
-                                     ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
-                    .lineLimit(1)
-                Spacer()
+                .help(fsMode == 4
+                      ? "The 5K offers all rates over USB."
+                      : "The 5K is pinned to \(QudelixController.usbFsModeLabels[fsMode]) "
+                        + "over USB — macOS can't offer the others until the "
+                        + "device does. Change it here (its USB connection "
+                        + "restarts for a moment).")
             }
         }
-        .onAppear {
-            stageState.watcher.refreshNow()
-            refreshDeviceFacts(device.id)
-        }
-        .onChange(of: device.id) { _, id in refreshDeviceFacts(id) }
-    }
-
-    private func ratePicker(_ device: AudioOutput) -> some View {
-        let playable = StagePolicy.playbackRates(availableRates)
-        let rates = playable.isEmpty ? [device.sampleRate] : playable
-        let binding = Binding<Double>(
-            get: { device.sampleRate },
-            set: { stageState.setNominalRate($0, for: device, manual: true) })
-        return Picker("", selection: binding) {
-            ForEach(rates, id: \.self) { r in
-                Text(RateStatus.kHz(r)).tag(r)
-            }
-        }
-        .pickerStyle(.segmented)
-        .controlSize(.mini)
-        .labelsHidden()
-        .accessibilityLabel("USB sample rate in kilohertz")
-        .disabled(stageState.callActive)
-        .help(stageState.callActive
-              ? "Paused during your call — while the microphone is in use the "
-                + "rate follows the call, and changing it here would cut the "
-                + "call's audio."
-              : "The rate macOS runs this output at — the same setting as "
-                + "Audio MIDI Setup.")
-    }
-
-    private func refreshDeviceFacts(_ id: AudioDeviceID) {
-        availableRates = AudioOutputs.availableNominalRates(id)
-        bitDepth = AudioOutputs.outputBitDepth(id)
-    }
-
-    private func autoStatus(current: Double) -> String {
-        RateStatus.make(RateStatus.Facts(
-            detectQuality: stageState.detectQuality,
-            autoRate: stageState.autoRate,
-            callActive: stageState.callActive,
-            failureSummary: stageState.engineFailure?.summary,
-            running: stageState.engine.isRunning,
-            stageEnabled: stageState.stage.enabled,
-            verdict: stageState.qualityVerdict,
-            availableRates: availableRates,
-            manualRate: stageState.manualRate,
-            currentRate: current,
-            autoSetRate: stageState.autoSetRate)).sentence
     }
 
     private static func shortFsLabel(_ idx: Int) -> String {

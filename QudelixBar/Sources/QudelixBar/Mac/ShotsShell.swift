@@ -6,6 +6,12 @@ private let longNote = "Applied 10 bands from the chosen correction. The pre-gai
     + "Two filters were beyond what the 5K accepts and were limited. "
     + "One narrow filter above 15 kHz was widened. Nothing else was changed."
 
+private extension ShotRig {
+    func judged(_ verdict: QualityAnalyzer.Verdict) {
+        stage.previewSet(stage: StageSettings(), exposure: ShotRig.exposure(), currentDb: -18, verdict: verdict)
+    }
+}
+
 extension Shot {
     @MainActor static let shell: [Shot] = [
         Shot(name: "shell"),
@@ -22,7 +28,7 @@ extension Shot {
         },
         Shot(name: "shell-off") { $0.controller.eqEnabled = false },
         Shot(name: "shell-muted") { $0.controller.muted = true },
-        Shot(name: "shell-lossy") { $0.verdict(.lossy(cutoffKHz: 16)) },
+        Shot(name: "shell-lossy") { $0.judged(.lossy(cutoffKHz: 16)) },
         Shot(name: "shell-nojudge") { rig in
             rig.quietly { rig.stage.setDetectQuality(false) }
         },
@@ -72,7 +78,7 @@ extension Shot {
             rig.controller.batteryPercent = 100
             rig.controller.charging = true
             rig.controller.chargerConnected = true
-            rig.verdict(.lossy(cutoffKHz: 16))
+            rig.judged(.lossy(cutoffKHz: 16))
         },
         Shot(name: "shell-small", screen: 700),
     ]
