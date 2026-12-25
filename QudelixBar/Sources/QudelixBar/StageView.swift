@@ -24,17 +24,18 @@ struct StageView: View {
         let uid = stageState.outputUID
         VStack(spacing: 0) {
             notices
-            header(uid)
+            header(uid).startsBlock()
             StageArt(geometry: StageGeometry(stageState.stage))
                 .frame(height: 102)
                 .environment(\.inksDrained, drained || !stageState.stage.enabled)
                 .allowsHitTesting(false)
-            rooms(uid)
+                .startsBlock()
+            rooms(uid).startsBlock()
             sliders(uid)
-            blocks(uid)
+            blocks(uid).startsBlock()
             folds(uid)
         }
-        .padding(.bottom, part == 0 ? 0 : 8)
+        .padding(.bottom, part == 0 ? 0 : 72)
         .frame(width: Metric.width)
     }
 
@@ -210,14 +211,18 @@ struct StageView: View {
         VStack(spacing: 0) {
             Fold(title: "Crossfeed by band", summary: bandsSummary, isOpen: open(1)) { bands(uid) }
                 .background { if part == 1 { RevealOnOpen() } }
+                .startsBlock()
                 .help("Scales Crossfeed separately below 800 Hz, between 800 Hz and 4 kHz, and above 4 kHz.")
             Fold(title: "Geometry", summary: geometrySummary, isOpen: open(2)) { geometry(uid) }
                 .background { if part == 2 { RevealOnOpen() } }
+                .startsBlock()
                 .help("Stage geometry")
             Fold(title: "Balance", summary: balanceSummary, isOpen: open(3)) { balance(uid) }
                 .background { if part == 3 { RevealOnOpen() } }
+                .startsBlock()
             Fold(title: "Impulse response", summary: impulseSummary, isOpen: open(4)) { impulse(uid) }
                 .background { if part == 4 { RevealOnOpen() } }
+                .startsBlock()
                 .help("Convolves the Mac's output with a WAV, AIFF or CAF response of your own. No added latency.")
         }
         .padding(.horizontal, Metric.margin)

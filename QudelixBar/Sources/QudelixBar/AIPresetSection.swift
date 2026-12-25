@@ -49,25 +49,23 @@ struct AIPresetSection: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Fold(title: "Provider and key", summary: hasKey ? "Key saved" : "No key saved",
-                         isOpen: providerOpen) {
-                        providerAndKey
-                    }
-                    headphoneRow
-                    researchRow
-                    kindRow
-                    noteRow
-                    generateRows
-                    if let draft = studio.draft { draftCard(draft, proxy: proxy) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Fold(title: "Provider and key", summary: hasKey ? "Key saved" : "No key saved",
+                     isOpen: providerOpen) {
+                    providerAndKey
                 }
-                .frame(width: Metric.content)
-                .padding(.bottom, Metric.gap)
+                headphoneRow.startsBlock()
+                researchRow.startsBlock()
+                kindRow.startsBlock()
+                noteRow.startsBlock()
+                generateRows.startsBlock()
+                if let draft = studio.draft { draftCard(draft) }
             }
-            .scrollIndicators(.never)
+            .frame(width: Metric.content)
+            .padding(.bottom, form.slotChoice == nil ? Metric.gap : 40)
         }
+        .scrollIndicators(.never)
         .onAppear {
             refreshKeyPresence()
             studio.refreshDossierInfo(for: headphoneName)
@@ -304,9 +302,7 @@ struct AIPresetSection: View {
         if launched { form.refreshResearch = false }
     }
 
-    private static let cardEnd = "draft-end"
-
-    private func draftCard(_ draft: AIDraft, proxy: ScrollViewProxy) -> some View {
+    private func draftCard(_ draft: AIDraft) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 InkThumbnail(bands: draft.bands).frame(width: 120, height: 46)
@@ -326,6 +322,7 @@ struct AIPresetSection: View {
                 }
                 Spacer(minLength: 0)
             }
+            .startsBlock()
             if let rationale = draft.rationale {
                 line(rationale, Face.caption, Tone.secondary)
             }
@@ -341,10 +338,11 @@ struct AIPresetSection: View {
                  ? "Grounded in a published measurement of this model."
                  : "No measurement found for this model — designed from general knowledge.",
                  Face.note, Tone.secondary)
-            cardButtons(draft)
+            cardButtons(draft).startsBlock()
             if let slot = form.slotChoice {
                 overwriteRow(draft, slot: slot)
-                    .onAppear { proxy.scrollTo(Self.cardEnd, anchor: .bottom) }
+                    .background { RevealOnOpen() }
+                    .id(slot)
             }
             if let message = studio.applyError {
                 line(message, Face.caption, Tone.sealText)
@@ -353,7 +351,6 @@ struct AIPresetSection: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background { Rectangle().fill(Tone.panel) }
-        .id(Self.cardEnd)
     }
 
     private func line(_ text: String, _ font: Font, _ tone: Tone) -> some View {
@@ -361,6 +358,7 @@ struct AIPresetSection: View {
             .font(font)
             .foregroundStyle(tone)
             .fixedSize(horizontal: false, vertical: true)
+            .startsBlock()
     }
 
     private func cardButtons(_ draft: AIDraft) -> some View {

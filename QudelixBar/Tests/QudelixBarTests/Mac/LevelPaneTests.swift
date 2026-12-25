@@ -76,6 +76,13 @@ final class LevelPaneTests: XCTestCase {
         XCTAssertLessThanOrEqual(wanted, Metric.pane, "the Stage pane grew to \(wanted) pt")
     }
 
+    func testAFoldIsRevealedFromTheTopOfAWholeBlock() {
+        let blocks: [CGFloat] = [0, 52, 154, 200, 348, 395, 423, 600]
+        XCTAssertEqual(RevealOnOpen.top(from: 423, to: 610, visible: 508, blocks: blocks), 154)
+        XCTAssertEqual(RevealOnOpen.top(from: 395, to: 420, visible: 508, blocks: blocks), 0)
+        XCTAssertEqual(RevealOnOpen.top(from: 423, to: 1000, visible: 508, blocks: blocks), 423)
+    }
+
     func testTheBassGuardReadingCarriesItsOwnCeiling() {
         XCTAssertEqual(LevelView.bassGuardReading(reduction: 1.6, boost: 6.4),
                        "\u{2212}1.6 of 6.4 dB")

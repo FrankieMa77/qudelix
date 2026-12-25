@@ -1,7 +1,27 @@
 import AppKit
 import SwiftUI
 
+struct BlockStart: NSViewRepresentable {
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func isAccessibilityElement() -> Bool { false }
+    }
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ view: Marker, context: Context) {}
+}
+
+extension View {
+    func startsBlock() -> some View { background { BlockStart() } }
+}
+
 struct RevealOnOpen: NSViewRepresentable {
+    static func top(from start: CGFloat, to end: CGFloat, visible: CGFloat, blocks: [CGFloat]) -> CGFloat {
+        let needed = min(end - visible, start)
+        guard needed > 0 else { return 0 }
+        return blocks.filter { $0 >= needed - 0.5 && $0 <= start + 0.5 }.min() ?? needed
+    }
+
     final class Marker: NSView {
         private var revealed = false
 
@@ -15,9 +35,25 @@ struct RevealOnOpen: NSViewRepresentable {
             guard !revealed, window != nil, bounds.height > 0 else { return }
             revealed = true
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.scrollToVisible(self.bounds)
+                self?.reveal()
             }
+        }
+
+        private func reveal() {
+            guard let scroll = enclosingScrollView, let document = scroll.documentView, document.isFlipped else {
+                scrollToVisible(bounds)
+                return
+            }
+            func starts(_ view: NSView) -> [CGFloat] {
+                if view is BlockStart.Marker { return [view.convert(view.bounds, to: document).minY] }
+                return view.subviews.flatMap(starts)
+            }
+            let own = convert(bounds, to: document)
+            let visible = scroll.contentView.bounds.height
+            let top = RevealOnOpen.top(from: own.minY, to: own.maxY, visible: visible, blocks: starts(document))
+            guard top > 0 else { return }
+            scroll.contentView.scroll(to: CGPoint(x: 0, y: min(top, max(0, document.bounds.height - visible))))
+            scroll.reflectScrolledClipView(scroll.contentView)
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -52,6 +88,10 @@ struct StageRow: View {
     var format: (Double) -> String = { Num.plain($0, 0) }
 
     var body: some View {
+        row.startsBlock()
+    }
+
+    private var row: some View {
         HStack(spacing: 0) {
             Text(verbatim: title.uppercased())
                 .font(Face.label)
