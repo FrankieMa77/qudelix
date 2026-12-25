@@ -7,45 +7,49 @@ let iconset = outDir.appendingPathComponent("AppIcon.iconset")
 try? FileManager.default.removeItem(at: iconset)
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 
+func color(_ hex: UInt32) -> CGColor {
+    CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+}
+
+let inks: [UInt32] = [0xFF8A3D, 0xF7CB2C, 0x7FBA3E, 0x3FEBBE, 0x0AB2C6, 0xB18FFF, 0xFF7EB3]
+
+func paint(_ context: CGContext) {
+    context.addPath(CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824),
+                           cornerWidth: 185, cornerHeight: 185, transform: nil))
+    context.setFillColor(color(0x0A0908))
+    context.fillPath()
+
+    let center = CGPoint(x: 512, y: 480)
+    let radius: CGFloat = 258, band: CGFloat = 96
+    for (i, ink) in inks.enumerated() {
+        let from = CGFloat.pi * (1 - CGFloat(i) / CGFloat(inks.count))
+        let to = CGFloat.pi * (1 - CGFloat(i + 1) / CGFloat(inks.count))
+        context.beginPath()
+        context.addArc(center: center, radius: radius + band / 2, startAngle: from, endAngle: to, clockwise: true)
+        context.addArc(center: center, radius: radius - band / 2, startAngle: to, endAngle: from, clockwise: false)
+        context.closePath()
+        context.setFillColor(color(ink))
+        context.fillPath()
+    }
+    for (side, ink) in [(CGFloat(-1), inks[0]), (1, inks[6])] {
+        context.setFillColor(color(ink))
+        context.fill(CGRect(x: center.x + side * radius - band / 2, y: center.y - 60, width: band, height: 61))
+        context.setFillColor(color(0xEFECE6))
+        context.addPath(CGPath(roundedRect: CGRect(x: center.x + side * 234 - 92, y: 240, width: 184, height: 260),
+                               cornerWidth: 92, cornerHeight: 92, transform: nil))
+        context.fillPath()
+    }
+}
+
 func render(_ px: Int) -> Data? {
-    let size = CGFloat(px)
     guard let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px,
         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-
-    let inset = size * 0.06
-    let rect = NSRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2)
-    let path = NSBezierPath(roundedRect: rect, xRadius: size * 0.2, yRadius: size * 0.2)
-
-    NSGradient(colors: [
-        NSColor(calibratedRed: 0.18, green: 0.55, blue: 0.95, alpha: 1),
-        NSColor(calibratedRed: 0.07, green: 0.22, blue: 0.52, alpha: 1),
-    ])?.draw(in: path, angle: -90)
-
-    path.addClip()
-    NSGradient(colors: [
-        NSColor(white: 1, alpha: 0.22), NSColor(white: 1, alpha: 0),
-    ])?.draw(in: NSRect(x: rect.minX, y: rect.midY, width: rect.width, height: rect.height / 2), angle: -90)
-
-    let cfg = NSImage.SymbolConfiguration(pointSize: size * 0.52, weight: .medium)
-    if let symbol = NSImage(systemSymbolName: "headphones", accessibilityDescription: nil)?
-        .withSymbolConfiguration(cfg) {
-        let tinted = NSImage(size: symbol.size, flipped: false) { r in
-            symbol.draw(in: r)
-            NSColor.white.set()
-            r.fill(using: .sourceAtop)
-            return true
-        }
-        let w = size * 0.56, h = w * (tinted.size.height / max(tinted.size.width, 1))
-        tinted.draw(in: NSRect(x: (size - w) / 2, y: (size - h) / 2, width: w, height: h),
-                    from: .zero, operation: .sourceOver, fraction: 1)
-    }
-
-    NSGraphicsContext.restoreGraphicsState()
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+        let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return nil }
+    context.scaleBy(x: CGFloat(px) / 1024, y: CGFloat(px) / 1024)
+    paint(context)
     return rep.representation(using: .png, properties: [:])
 }
 
