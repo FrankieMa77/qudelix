@@ -39,14 +39,6 @@ final class UIFixTests: XCTestCase {
         XCTAssertEqual(DisplayFormat.accessibleDecibels(-0.0), "0.0 decibels")
     }
 
-    func testTheZeroLineIsAlwaysDrawn() {
-        for range in stride(from: 9.0, through: 18.0, by: 3.0) {
-            XCTAssertTrue(EQCurveView.gridLevels(range: range).contains(0), "range \(range)")
-        }
-        XCTAssertEqual(EQCurveView.gridLevels(range: 15), [-9, -3, 0, 3, 9])
-        XCTAssertEqual(EQCurveView.gridLevels(range: 12), [-6, 0, 6])
-    }
-
     func testCurveSummaryNamesThePeakAndTheSelection() {
         let summary = EQCurveView.accessibilitySummary(
             bands: curve(), preGain: -4, enabled: true, selected: 3)

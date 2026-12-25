@@ -21,6 +21,12 @@ struct EQCurveView: View {
 
     var selectedBand: Int?
 
+    var following = false
+
+    var morphKey = EQMorphKey()
+
+    var tagBand: Int?
+
     var onSelectBand: ((Int?) -> Void)?
 
     var onZeroBand: ((Int) -> Void)?
@@ -40,6 +46,15 @@ struct EQCurveView: View {
     @State private var dragModifiers: NSEvent.ModifierFlags = []
 
     @State private var dragRange: Double?
+
+    @State private var handle: Handle?
+
+    @FocusState private var focused: Bool
+
+    private struct Handle {
+        let side: CGFloat
+        let reach: CGFloat
+    }
 
     private static let fineDragScale: CGFloat = 0.25
 
@@ -61,7 +76,7 @@ struct EQCurveView: View {
         let asked = requested.map { EQCurve.response(bands: $0.bands, preGain: 0) }
         let comparable = mutedBands.isEmpty
             ? applied
-            : EQCurve.response(bands: unmuted(bands), preGain: 0)
+            : EQCurve.response(bands: EQGraph.unmuted(bands, muted: mutedBands), preGain: 0)
         let gap = asked.flatMap { EQDivergence.reading(requested: $0, applied: comparable) }
 
         var peak = applied.map(abs).max() ?? 0
@@ -77,170 +92,52 @@ struct EQCurveView: View {
                     divergence: gap,
                     reference: ref,
                     trim: trimmed,
-                    range: min(18, max(9, (peak / 3).rounded(.up) * 3 + 3)))
-    }
-
-    private func unmuted(_ input: [QxEqBandValue]) -> [QxEqBandValue] {
-        var out = input
-        for (index, shape) in mutedBands where out.indices.contains(index) {
-            if out[index].filter == .bypass { out[index].filter = shape }
-        }
-        return out
+                    range: dragRange ?? EQGraph.range(peak: peak))
     }
 
     var body: some View {
-        interactive
+        let plot = self.plot()
+        let summary = Self.accessibilitySummary(bands: bands, preGain: preGain,
+                                                enabled: enabled, selected: selectedBand)
+        return interactive(plot)
             .onChange(of: readOnly) { _, _ in resetDrag() }
             .onChange(of: onBandChanged == nil) { _, _ in resetDrag() }
             .onDisappear { resetDrag() }
+            .focusable(onBandChanged != nil, interactions: .edit)
+            .focused($focused)
+            .focusEffectDisabled()
+            .overlay { if focused { Rectangle().strokeBorder(Tone.text, lineWidth: 2).allowsHitTesting(false) } }
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { arrow($0) }
+            .onKeyPress(characters: CharacterSet(charactersIn: "[]"), phases: [.down, .repeat]) { press in
+                step(press.characters == "]" ? 1 : -1)
+            }
+            .onDeleteCommand {
+                guard let i = keyTarget else { return }
+                onSelectBand?(i)
+                onZeroBand?(i)
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("EQ curve")
-            .accessibilityValue(Self.accessibilitySummary(bands: bands, preGain: preGain,
-                                                          enabled: enabled, selected: selectedBand))
+            .accessibilityValue(summary)
             .accessibilityHint(readOnly ? AutomationReadout.readOnlyHelp
-                               : "Use the band table below to edit each band.")
+                               : "Use the Table view to edit each band.")
+            .accessibilityChartDescriptor(EQCurveDescriptor(curve: plot.applied, range: plot.range, summary: summary))
     }
 
-    private var interactive: some View {
-        let plot = self.plot()
-        return Canvas { ctx, size in
-            let range = plot.range
-            let values = plot.applied
-            let midY = size.height / 2
-            func y(_ db: Double) -> CGFloat {
-                midY - CGFloat(max(-range, min(range, db)) / range) * (size.height / 2 - 6)
-            }
-
-            for db in Self.gridLevels(range: range) {
-                var line = Path()
-                line.move(to: CGPoint(x: 0, y: y(db)))
-                line.addLine(to: CGPoint(x: size.width, y: y(db)))
-                ctx.stroke(line, with: .color(.secondary.opacity(db == 0 ? 0.45 : 0.14)),
-                           lineWidth: db == 0 ? 1 : 0.5)
-            }
-            for f in [100.0, 1000, 10000] {
-                let gridX = CGFloat(EQCurve.fraction(of: f)) * size.width
-                var line = Path()
-                line.move(to: CGPoint(x: gridX, y: 0))
-                line.addLine(to: CGPoint(x: gridX, y: size.height))
-                ctx.stroke(line, with: .color(.secondary.opacity(0.14)), lineWidth: 0.5)
-                ctx.draw(Text(f >= 1000 ? "\(Int(f / 1000))k" : "\(Int(f))")
-                            .font(.system(size: 8))
-                            .foregroundStyle(.secondary),
-                         at: CGPoint(x: gridX + 11, y: size.height - 7))
-            }
-
-            guard values.count > 1 else { return }
-            func x(_ i: Int) -> CGFloat {
-                CGFloat(i) / CGFloat(values.count - 1) * size.width
-            }
-
-            var curve = Path()
-            for (i, db) in values.enumerated() {
-                let p = CGPoint(x: x(i), y: y(db))
-                i == 0 ? curve.move(to: p) : curve.addLine(to: p)
-            }
-
-            var fill = curve
-            fill.addLine(to: CGPoint(x: size.width, y: y(0)))
-            fill.addLine(to: CGPoint(x: 0, y: y(0)))
-            fill.closeSubpath()
-            let tint: Color = enabled ? .accentColor : .secondary
-            ctx.fill(fill, with: .linearGradient(
-                Gradient(colors: [tint.opacity(enabled ? 0.34 : 0.16),
-                                  tint.opacity(0.05)]),
-                startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-
-            if let asked = plot.requested, let gap = plot.divergence,
-               asked.count == values.count {
-                for span in gap.spans {
-                    var patch = Path()
-                    patch.move(to: CGPoint(x: x(span.lowerBound), y: y(asked[span.lowerBound])))
-                    for i in span.dropFirst() {
-                        patch.addLine(to: CGPoint(x: x(i), y: y(asked[i])))
-                    }
-                    for i in span.reversed() {
-                        patch.addLine(to: CGPoint(x: x(i), y: y(values[i])))
-                    }
-                    patch.closeSubpath()
-                    ctx.fill(patch, with: .color(.secondary.opacity(0.18)))
-                }
-
-                var ghost = Path()
-                for (i, db) in asked.enumerated() {
-                    let p = CGPoint(x: x(i), y: y(db))
-                    i == 0 ? ghost.move(to: p) : ghost.addLine(to: p)
-                }
-                ctx.stroke(ghost, with: .color(.secondary.opacity(0.55)),
-                           style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
-
-                if abs(gap.peak) >= 1 {
-                    let px = x(gap.peakIndex)
-                    let applied = y(values[gap.peakIndex]), wanted = y(asked[gap.peakIndex])
-                    var tick = Path()
-                    tick.move(to: CGPoint(x: px, y: applied))
-                    tick.addLine(to: CGPoint(x: px, y: wanted))
-                    ctx.stroke(tick, with: .color(.secondary.opacity(0.5)), lineWidth: 0.8)
-                    let leftOfTick = px > size.width * 0.62
-                    ctx.draw(Text(String(format: "%.1f dB", abs(gap.peak)))
-                                .font(.system(size: 8))
-                                .foregroundStyle(.secondary),
-                             at: CGPoint(x: px + (leftOfTick ? -4 : 4),
-                                         y: (applied + wanted) / 2),
-                             anchor: leftOfTick ? .trailing : .leading)
-                }
-            }
-
-            if let ref = plot.reference, ref.count == values.count {
-                var line = Path()
-                for (i, db) in ref.enumerated() {
-                    let p = CGPoint(x: x(i), y: y(db))
-                    i == 0 ? line.move(to: p) : line.addLine(to: p)
-                }
-                ctx.stroke(line, with: .color(Color.green.opacity(enabled ? 0.9 : 0.5)),
-                           style: StrokeStyle(lineWidth: 1.4, dash: [4, 3]))
-            }
-
-            if let trimmed = plot.trim, trimmed.count == values.count {
-                var line = Path()
-                for (i, db) in trimmed.enumerated() {
-                    let p = CGPoint(x: x(i), y: y(db))
-                    i == 0 ? line.move(to: p) : line.addLine(to: p)
-                }
-                ctx.stroke(line, with: .color(Color.orange.opacity(enabled ? 0.95 : 0.5)),
-                           style: StrokeStyle(lineWidth: 1.6, lineCap: .round, dash: [1, 3]))
-            }
-
-            ctx.stroke(curve, with: .color(tint), lineWidth: 1.8)
-
-            if let h = hovering, dragging == nil, bands.indices.contains(h),
-               bands[h].filter != .bypass {
-                let hx = CGFloat(EQCurve.fraction(of: Double(bands[h].freq))) * size.width
-                let ring = Path(ellipseIn: CGRect(x: hx - 7,
-                                                  y: y(EQCurveView.markerGain(bands[h])) - 7,
-                                                  width: 14, height: 14))
-                ctx.stroke(ring, with: .color(tint.opacity(0.45)), lineWidth: 1)
-            }
-
-            for (i, band) in bands.enumerated() where band.filter != .bypass {
-                let dotX = CGFloat(EQCurve.fraction(of: Double(band.freq))) * size.width
-                let dotY = y(EQCurveView.markerGain(band))
-                let isOn = highlighted == i
-                let picked = selectedBand == i
-                let r: CGFloat = isOn || picked ? 4 : 2.5
-                let dot = Path(ellipseIn: CGRect(x: dotX - r, y: dotY - r,
-                                                 width: r * 2, height: r * 2))
-                ctx.fill(dot, with: .color(isOn || picked ? tint : tint.opacity(0.55)))
-                if isOn {
-                    ctx.stroke(dot, with: .color(.white.opacity(0.9)), lineWidth: 1.2)
-                }
-                if picked {
-                    let halo = Path(ellipseIn: CGRect(x: dotX - 7, y: dotY - 7,
-                                                      width: 14, height: 14))
-                    ctx.stroke(halo, with: .color(tint.opacity(0.8)), lineWidth: 1.2)
-                }
-            }
-        }
+    private func interactive(_ plot: Plot) -> some View {
+        EQCanvas(bands: bands,
+                 muted: Set(mutedBands.keys),
+                 selection: highlighted ?? selectedBand,
+                 hovered: hovering,
+                 handles: onBandChanged != nil,
+                 range: plot.range,
+                 requested: plot.requested,
+                 divergence: plot.divergence,
+                 reference: plot.reference,
+                 trim: plot.trim)
+        .transaction { if dragging != nil || following { $0.animation = nil } }
+        .motion(Motion.morph, value: morphKey)
+        .id(bands.count)
         .background {
             GeometryReader { geo in
                 Color.clear
@@ -266,35 +163,90 @@ struct EQCurveView: View {
               + "zero it, drag to shape the curve: up and down for gain, sideways for "
               + "frequency. Hold Option and drag up or down for Q. Hold Shift for fine "
               + "adjustment.")
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(alignment: .topLeading) {
-            Text(axisText(range: plot.range))
-                .font(.system(size: 8).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(4)
-        }
         .overlay(alignment: .topTrailing) {
             if let i = readoutBand {
-                Text(readoutText(i))
-                    .font(.system(size: 8).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
-                    .padding(4)
+                Text(verbatim: readoutText(i))
+                    .font(Face.label)
+                    .lineLimit(1)
+                    .foregroundStyle(Tone.inverse)
+                    .padding(.horizontal, 7)
+                    .frame(height: 20)
+                    .background { Rectangle().fill(Tone.text) }
+                    .padding(8)
                     .allowsHitTesting(false)
             }
         }
     }
 
-    nonisolated static func gridLevels(range: Double) -> [Double] {
-        let step = range > 9 ? 6.0 : 3.0
-        var levels = Array(stride(from: -range + step, through: range - step, by: step))
-        if !levels.contains(0) {
-            levels.append(0)
-            levels.sort()
+    private var keyTarget: Int? {
+        EQBands.shown(bands, selected: selectedBand, count: bands.count)
+    }
+
+    private func arrow(_ press: KeyPress) -> KeyPress.Result {
+        guard let change = onBandChanged, let i = keyTarget else { return .ignored }
+        var band = bands[i]
+        let times = press.modifiers.contains(.shift) ? 6.0 : 1
+        let sign: Double = press.key == .upArrow || press.key == .rightArrow ? 1 : -1
+        if press.key == .upArrow || press.key == .downArrow {
+            guard band.filter == .bypass || band.filter.hasGain else { return .handled }
+            band.gain = EQBands.gain(band.gain + sign * times * 0.1)
+        } else {
+            let wanted = Double(band.freq) * pow(2, sign * times / 24)
+            band.freq = Self.clampedFrequency(wanted, forBand: i, in: bands)
         }
-        return levels
+        onSelectBand?(i)
+        if band != bands[i] { change(i, band) }
+        return .handled
+    }
+
+    private func step(_ direction: Int) -> KeyPress.Result {
+        guard let select = onSelectBand, !bands.isEmpty else { return .ignored }
+        let order = EQBands.order(bands)
+        if let current = selectedBand, let place = order.firstIndex(of: current) {
+            select(order[(place + direction + order.count) % order.count])
+        } else {
+            select(keyTarget)
+        }
+        return .handled
+    }
+
+    private func hollowBand(at point: CGPoint, range: Double) -> Int? {
+        bands.indices.first { i in
+            guard bands[i].filter == .bypass else { return false }
+            let dot = EQGraph.dot(bands[i], range: range, in: viewSize)
+            return hypot(point.x - dot.x, point.y - dot.y) <= EQGraph.selectedRadius
+        }
+    }
+
+    private func heldHandle(at point: CGPoint, range: Double) -> (band: Int, handle: Handle)? {
+        guard let i = selectedBand, bands.indices.contains(i), bands[i].filter == .peak else { return nil }
+        let centre = EQGraph.dot(bands[i], range: range, in: viewSize)
+        let reach = EQGraph.handleDistance(q: bands[i].q, width: viewSize.width)
+        for side in [CGFloat(-1), 1] {
+            let far = hypot(point.x - centre.x - side * reach, point.y - centre.y)
+            guard far <= EQGraph.handleReach, far < hypot(point.x - centre.x, point.y - centre.y) else { continue }
+            if let near = nearestBand(to: point, range: range), near != i {
+                let dot = EQGraph.dot(bands[near], range: range, in: viewSize)
+                if hypot(point.x - dot.x, point.y - dot.y) < far { return nil }
+            }
+            return (i, Handle(side: side,
+                              reach: EQGraph.trueHandleDistance(q: bands[i].q, width: viewSize.width)))
+        }
+        return nil
+    }
+
+    private func widen(_ i: Int, _ held: Handle, by travel: CGFloat) {
+        guard bands.indices.contains(i) else { return }
+        var band = bands[i]
+        let scale = NSEvent.modifierFlags.contains(.shift) ? Self.fineDragScale : 1
+        band.q = EQGraph.q(handleDistance: held.reach + held.side * travel * scale, width: viewSize.width)
+        guard band != bands[i] else { return }
+        onBandChanged?(i, band)
+    }
+
+    nonisolated static func gridLevels(range: Double) -> [Double] {
+        let top = max((range / 6).rounded(.up) * 6 - 6, 0)
+        return Array(stride(from: -top, through: top, by: 6))
     }
 
     nonisolated static func accessibilitySummary(bands: [QxEqBandValue], preGain: Double,
@@ -330,17 +282,12 @@ struct EQCurveView: View {
         dragAnchor = nil
         dragRange = nil
         dragModifiers = []
+        handle = nil
         if wasDragging { onDragBand?(nil) }
     }
 
-    private func axisText(range: Double) -> String {
-        let axis = "±\(Int(range)) dB"
-        guard abs(preGain) >= 0.05 else { return axis }
-        return axis + "   pre-gain " + DisplayFormat.decibels(preGain)
-    }
-
     private var readoutBand: Int? {
-        for candidate in [dragging, hovering, selectedBand] {
+        for candidate in [dragging, hovering, tagBand] {
             if let candidate, bands.indices.contains(candidate),
                bands[candidate].filter != .bypass { return candidate }
         }
@@ -357,7 +304,8 @@ struct EQCurveView: View {
 
     private func selectGesture(range: Double) -> some Gesture {
         SpatialTapGesture(coordinateSpace: .local).onEnded { tap in
-            onSelectBand?(nearestBand(to: tap.location, range: range))
+            focused = onBandChanged != nil
+            onSelectBand?(nearestBand(to: tap.location, range: range) ?? hollowBand(at: tap.location, range: range))
         }
     }
 
@@ -372,9 +320,21 @@ struct EQCurveView: View {
     private func dragGesture(range: Double) -> some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .local)
             .onChanged { value in
+                if dragging == nil, let held = heldHandle(at: value.startLocation, range: range) {
+                    focused = true
+                    dragging = held.band
+                    handle = held.handle
+                    dragRange = range
+                    onDragBand?(held.band)
+                }
+                if let held = handle, let i = dragging {
+                    widen(i, held, by: value.translation.width)
+                    return
+                }
                 if dragging == nil {
                     guard let hit = nearestBand(to: value.startLocation, range: range)
                     else { return }
+                    focused = true
                     dragging = hit
                     dragOrigin = bands[hit]
                     dragAnchor = value.startLocation
@@ -428,6 +388,7 @@ struct EQCurveView: View {
                 dragAnchor = nil
                 dragRange = nil
                 dragModifiers = []
+                handle = nil
                 onDragBand?(nil)
             }
     }
