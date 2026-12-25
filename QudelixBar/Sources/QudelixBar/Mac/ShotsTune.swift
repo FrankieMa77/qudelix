@@ -1,8 +1,22 @@
 #if DEBUG
+import Combine
 import Foundation
 
 extension ShotRig {
     func method(_ method: TuneView.Method) { defaults.set(method.rawValue, forKey: "tune.method") }
+}
+
+@MainActor private var heldRuns: [AnyCancellable] = []
+
+extension ShotRig {
+    func tonesRunning() {
+        let tones = tones
+        let preview = { tones.previewSet(phase: .running, currentHz: 1000, bandsDone: 2) }
+        preview()
+        heldRuns.append(tones.$phase.dropFirst().filter { $0 == .idle }
+            .receive(on: DispatchQueue.main)
+            .sink { _ in preview() })
+    }
 }
 
 private let measured: [Double?] = [18, 12, 4, 0, -2, 1, -6, 8, -3, 10]
@@ -11,6 +25,7 @@ extension Shot {
     @MainActor private static func tuneShot(_ name: String, _ method: TuneView.Method,
                                             _ seed: @escaping @MainActor (ShotRig) -> Void = { _ in }) -> Shot {
         Shot(name: name, pane: .tune) { rig in
+            TuneView.previewToneBlocker = .some(nil)
             rig.method(method)
             seed(rig)
         }
@@ -37,7 +52,7 @@ extension Shot {
         tuneShot("shape-quiet", .shape) { $0.blind = BlindTuner.previewShape { _ in .same } },
         tuneShot("shape-refused", .shape) { $0.blind = BlindTuner.previewShape { _ in .preferA } },
         tuneShot("tones", .tones),
-        tuneShot("tones-run", .tones) { $0.tones.previewSet(phase: .running, currentHz: 1000, bandsDone: 2) },
+        tuneShot("tones-run", .tones) { $0.tonesRunning() },
         tuneShot("tones-usable", .tones) { $0.tonesDone(measured) },
         tuneShot("tones-noise", .tones) { $0.tonesDone([1, 0, 2, 1, 0, 1, 2, 0, 1, 1]) },
         tuneShot("tones-scattered", .tones) { $0.tonesDone([30, -8, 24, -10, 18, 2, -12, 28, 0, 20]) },
