@@ -430,7 +430,7 @@ final class ShotRig {
                          levelTracking: tracking, verdict: verdict,
                          limiterGainReductionDb: 2.4, loudnessShelfDb: 1.8,
                          bassGuardBoostDb: 6.4, bassGuardCeilingDb: 6.4, bassGuardGainReductionDb: 1.6,
-                         earLevel: .estimated(78), earAnchor: .qudelix(-24),
+                         earLevel: currentDb == nil ? .tooQuiet : .estimated(78), earAnchor: .qudelix(-24),
                          earCalibrationDb: EarLevel.defaultCalibrationDb + calibration)
         stage.engine.previewSetRunning(true, status: "Stage active \u{2192} MacBook Pro Speakers @ 48 kHz")
     }
