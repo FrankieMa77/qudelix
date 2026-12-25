@@ -59,10 +59,13 @@ struct EQReference: View {
     }
 
     private var lines: [String] {
-        AutomationReadout.referenceTexts(
-            source: automation.effectiveSource, reference: automation.currentReference,
-            trim: automation.trim, autoTrimOn: automation.autoTrimOn,
-            mode: automation.autoTrimMode).map(AutomationPanel.sentenceCase)
+        AutomationPanel.referenceLines(
+            AutomationReadout.referenceTexts(
+                source: automation.effectiveSource, reference: automation.currentReference,
+                trim: automation.trim, autoTrimOn: automation.autoTrimOn,
+                mode: automation.autoTrimMode),
+            autoFit: automation.autoFit, source: automation.effectiveSource,
+            hasReference: automation.currentReference != nil, autoTrimOn: automation.autoTrimOn)
     }
 
     private var name: some View {
@@ -79,11 +82,11 @@ struct EQReference: View {
     }
 
     private var note: some View {
-        let follow = AutomationReadout.followNote(
+        let follow = AutomationPanel.away(AutomationReadout.followNote(
             following: automation.following, paused: automation.paused,
             waitingReason: automation.wantsFollow ? automation.waitingReason : nil,
             deviationDb: automation.deviationDb,
-            referenceActive: automation.referenceActive)
+            referenceActive: automation.referenceActive))
         let text = fitNote ?? follow ?? AutomationPanel.title(automation.referenceSource)
         return Text(verbatim: text)
             .font(Face.note)

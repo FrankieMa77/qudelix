@@ -49,8 +49,22 @@ final class EQPaneTests: XCTestCase {
         XCTAssertEqual(word(false, true, false, 0.8), "OFF")
         XCTAssertEqual(word(true, false, false, nil), "WAITING")
         XCTAssertEqual(word(true, true, false, nil), "FOLLOWING")
-        XCTAssertEqual(word(true, true, false, 0.8), "0.8 DB OFF")
+        XCTAssertEqual(word(true, true, false, 0.8), "0.8 DB AWAY")
         XCTAssertEqual(word(true, false, true, nil), "PAUSED")
+    }
+
+    func testWhatStandsForTheReference() {
+        func lines(autoFit: Bool, hasReference: Bool = false, autoTrimOn: Bool = false,
+                   source: ReferenceSource = .listening) -> [String] {
+            AutomationPanel.referenceLines(["listening \u{2014} Auto-trim is off"], autoFit: autoFit, source: source,
+                                           hasReference: hasReference, autoTrimOn: autoTrimOn)
+        }
+        XCTAssertEqual(lines(autoFit: false), ["Press FIT to correct your headphones."])
+        XCTAssertEqual(lines(autoFit: true), ["Listening \u{2014} Auto-trim is off"])
+        XCTAssertEqual(lines(autoFit: false, hasReference: true), ["Listening \u{2014} Auto-trim is off"])
+        XCTAssertEqual(lines(autoFit: false, source: .catalog), ["Listening \u{2014} Auto-trim is off"])
+        XCTAssertEqual(AutomationPanel.away("Auto-fit is following the line \u{2014} 0.8 dB off"),
+                       "Auto-fit is following the line \u{2014} 0.8 dB away")
     }
 
     func testTheWordOfTheTrimBlock() {

@@ -42,7 +42,7 @@ struct AutomationPanel: View {
         if paused { return "PAUSED" }
         guard following else { return "WAITING" }
         guard let deviationDb else { return "FOLLOWING" }
-        return Num.plain(deviationDb) + " DB OFF"
+        return Num.plain(deviationDb) + " DB AWAY"
     }
 
     static func trimWord(on: Bool, detecting: Bool, mode: TrimMode, learned: Bool) -> String {
@@ -50,6 +50,18 @@ struct AutomationPanel: View {
         if !detecting { return "WAITING" }
         if mode == .audiophile { return "MEASURES" }
         return learned ? "ON" : "LEARNING"
+    }
+
+    static func away(_ note: String?) -> String? {
+        note?.replacingOccurrences(of: " dB off", with: " dB away")
+    }
+
+    static let pressFit = "Press FIT to correct your headphones."
+
+    static func referenceLines(_ lines: [String], autoFit: Bool, source: ReferenceSource, hasReference: Bool,
+                               autoTrimOn: Bool) -> [String] {
+        guard !autoFit, !autoTrimOn, !hasReference, source == .listening else { return lines.map(sentenceCase) }
+        return [pressFit]
     }
 
     static func sentenceCase(_ text: String) -> String {
@@ -87,11 +99,11 @@ struct AutomationPanel: View {
     }
 
     private var followNote: String? {
-        AutomationReadout.followNote(
+        Self.away(AutomationReadout.followNote(
             following: automation.following, paused: automation.paused,
             waitingReason: automation.wantsFollow ? automation.waitingReason : nil,
             deviationDb: automation.deviationDb,
-            referenceActive: automation.referenceActive)
+            referenceActive: automation.referenceActive))
     }
 
     private var referenceTexts: [String] {
@@ -107,7 +119,10 @@ struct AutomationPanel: View {
         let shown = visibleFitNote
             ?? (automation.paused ? "This band layout can't follow the line." : nil)
             ?? (automation.wantsFollow ? automation.waitingReason : nil)
-            ?? Self.sentenceCase(referenceTexts.first ?? "")
+            ?? Self.referenceLines(referenceTexts, autoFit: automation.autoFit, source: automation.effectiveSource,
+                                   hasReference: automation.currentReference != nil,
+                                   autoTrimOn: automation.autoTrimOn).first
+            ?? ""
         return EQBlock(title: "Auto-fit",
                        isOn: Binding(get: { automation.autoFit }, set: { automation.setAutoFit($0) }),
                        word: Self.fitWord(autoFit: on, following: automation.following,

@@ -21,7 +21,7 @@ extension TuneView {
             }
             TuneText(TuneView.sanityCheck(pairs: tuner.sameTrials, guesses: tuner.sameGuesses), face: Face.note)
         } actions: {
-            keepActions(.compare, keep: { tuner.keepResult(controller) },
+            keepActions(.compare, worthKeeping: tuner.maxMovement >= 1.0, keep: { tuner.keepResult(controller) },
                         discard: { tuner.discardResult(controller) })
         }
     }
@@ -42,13 +42,23 @@ extension TuneView {
         }
     }
 
-    private func keepActions(_ source: SlotSaveRequest.Source, keep: @escaping () -> Void,
+    private func keepActions(_ source: SlotSaveRequest.Source, worthKeeping: Bool = true, keep: @escaping () -> Void,
                              discard: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            BlockButton("Keep", .solid, height: 48, fills: true, action: keep)
-            SlotMenu(title: "Save to slot…", height: 48) { slot in requestSave(slot: slot, source: source) }
-            BlockButton("Discard", height: 48, fills: true, action: discard).frame(width: 104)
+            if worthKeeping {
+                BlockButton("Keep", .solid, height: 48, fills: true, action: keep)
+                saveMenu(source)
+                BlockButton("Discard", height: 48, fills: true, action: discard).frame(width: 104)
+            } else {
+                BlockButton("Discard", .solid, height: 48, fills: true, action: discard)
+                BlockButton("Keep", height: 48, fills: true, action: keep).frame(width: 104)
+                saveMenu(source)
+            }
         }
+    }
+
+    private func saveMenu(_ source: SlotSaveRequest.Source) -> some View {
+        SlotMenu(title: "Save to slot…", height: 48) { slot in requestSave(slot: slot, source: source) }
     }
 
     private func closeAction(_ close: @escaping () -> Void) -> some View {

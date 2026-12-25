@@ -268,7 +268,7 @@ struct StageView: View {
                     + "eases slightly.")
             row("Span", percent(\.spanValue, uid: uid) { $0.span = $1 }, 0...100,
                 help: "The virtual speaker angle the crossfeed simulates — wider span, sources spread further apart.")
-            row("Center", Binding(get: { stageState.stage.centerValue },
+            row("Centre", Binding(get: { stageState.stage.centerValue },
                                   set: { v in mutate(uid) { $0.center = (v * 2).rounded() / 2 } }),
                 -6...3, step: 0.5, unit: "dB",
                 help: "Level of the centre image. Cramped stages are usually centre-heavy — pull it back a little and the "
