@@ -59,6 +59,74 @@ final class EQEditTests: XCTestCase {
         XCTAssertNotEqual(bands[2].gain, 4)
     }
 
+    private func notice(_ rig: DeviceRig, slot: Int) {
+        rig.controller.debugIngest(Wire.notification([0x81, rig.controller.eqGroup.rawValue, 0, 0, 0, UInt8(slot)]))
+    }
+
+    func testASecondTypedNumberSurvivesTheSlotBeingCleared() async {
+        let rig = await rig()
+        rig.controller.typedCommit(2) { $0.freq = Int($1) }(70)
+        let q = rig.controller.typedCommit(2) { $0.q = $1 }
+        notice(rig, slot: 255)
+        XCTAssertNil(rig.controller.activePreset)
+        q(2.5)
+        XCTAssertEqual(rig.controller.bands[2].freq, 70)
+        XCTAssertEqual(rig.controller.bands[2].q, 2.5)
+    }
+
+    func testATypedNumberSurvivesRoundingInAReadback() async {
+        let rig = await rig()
+        rig.controller.typedCommit(2) { $0.q = $1 }(1.41)
+        let gain = rig.controller.typedCommit(2) { $0.gain = $1 }
+        rig.ingest(Wire.presetPackets(group: rig.controller.eqGroup, bands: rig.controller.bands, preGain: 0))
+        gain(4)
+        XCTAssertEqual(rig.controller.bands[2].gain, 4)
+    }
+
+    func testATypedNumberSurvivesTheUsersOwnEditOfAnotherFieldOrBand() async {
+        let rig = await rig()
+        let q = rig.controller.typedCommit(2) { $0.q = $1 }
+        rig.controller.editBand(2) { $0.gain = 6 }
+        rig.controller.editBand(3) { $0.gain = -6 }
+        rig.controller.setPreGain(-6)
+        q(2.5)
+        XCTAssertEqual(rig.controller.bands[2].q, 2.5)
+        XCTAssertEqual(rig.controller.bands[2].gain, 6)
+    }
+
+    func testATypedNumberIsDroppedWhenAnotherSlotWasPickedOnTheDevice() async {
+        let rig = await rig()
+        let bands = await typed(rig) { self.notice($0, slot: 3) }
+        XCTAssertEqual(bands[2].gain, 1)
+    }
+
+    func testATypedNumberIsDroppedWhenTheAppliedCurveSharesThatBand() async {
+        let rig = await rig()
+        let bands = await typed(rig) { rig in
+            var file = ParametricEQFile()
+            file.bands = rig.controller.bands
+            file.bands[5].gain = -5
+            XCTAssertTrue(rig.controller.apply(file, named: "Other"))
+        }
+        XCTAssertEqual(bands[2].gain, 1)
+    }
+
+    func testATypedNumberIsDroppedWhenItsBandWasReadBackDifferent() async {
+        let rig = await rig()
+        let bands = await typed(rig) { rig in
+            var other = rig.controller.bands
+            other[2].gain = -3
+            rig.ingest(Wire.presetPackets(group: rig.controller.eqGroup, bands: other, preGain: 0))
+        }
+        XCTAssertEqual(bands[2].gain, -3)
+    }
+
+    func testADroppedTypedNumberIsSaid() async {
+        let rig = await rig()
+        _ = await typed(rig) { XCTAssertTrue($0.controller.loadPreset(2)) }
+        XCTAssertTrue(rig.controller.lastImportSummary?.contains(QudelixController.typedValueDropped) ?? false)
+    }
+
     private func drag(_ box: Box, rig: DeviceRig, removeMidway: Bool) {
         ScreenReader(Color.clear.frame(width: 1, height: 1)).close()
         let editing = Binding(get: { box.value }, set: { box.value = $0 })

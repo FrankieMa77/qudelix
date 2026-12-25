@@ -36,23 +36,57 @@ enum EQBands {
     }
 }
 
-struct CurveStamp: Equatable {
+struct CurveStamp {
     let slot: Int?
     let group: QxEqGroup
+    let bandCount: Int
     let bands: [QxEqBandValue]
-    let ready: Bool
-    let settling: Bool
+    let source: String?
+    let requested: [QxEqBandValue]?
+    let requestedPreGain: Double?
+}
+
+private extension QxEqBandValue {
+    func keeps(_ shown: QxEqBandValue, in wanted: QxEqBandValue) -> Bool {
+        (wanted.filter == filter || filter == shown.filter)
+            && (wanted.freq == freq || freq == shown.freq)
+            && (wanted.gain == gain || abs(gain - shown.gain) <= 0.06)
+            && (wanted.q == q || abs(q - shown.q) <= 0.02)
+    }
 }
 
 extension QudelixController {
+    static let typedValueDropped = "The typed value was not applied \u{2014} the curve changed."
+
     var curveStamp: CurveStamp {
-        CurveStamp(slot: activePreset, group: eqGroup, bands: bands, ready: isReady, settling: eqSettling)
+        CurveStamp(slot: activePreset, group: eqGroup, bandCount: bandCount, bands: bands,
+                   source: currentSourceName, requested: requestedCorrection?.bands,
+                   requestedPreGain: requestedCorrection?.preamp)
+    }
+
+    private func stillShows(_ stamp: CurveStamp) -> Bool {
+        isReady && !eqSettling && eqGroup == stamp.group && bandCount == stamp.bandCount
+            && (activePreset == nil || activePreset == stamp.slot)
+            && currentSourceName == stamp.source
+            && requestedCorrection?.bands == stamp.requested
+            && requestedCorrection?.preamp == stamp.requestedPreGain
     }
 
     func typedCommit(_ index: Int, _ change: @escaping (inout QxEqBandValue, Double) -> Void) -> (Double) -> Void {
         let stamp = curveStamp
+        let ready = isReady && !eqSettling
         return { [weak self] value in
-            guard let self, self.curveStamp == stamp else { return }
+            guard let self, self.bands.indices.contains(index) else { return }
+            var wanted = self.bands[index]
+            change(&wanted, value)
+            guard wanted != self.bands[index] else { return }
+            guard ready, self.stillShows(stamp), stamp.bands.indices.contains(index),
+                  self.bands[index].keeps(stamp.bands[index], in: wanted) else {
+                if self.lastImportSummary?.contains(Self.typedValueDropped) != true {
+                    self.announce(Self.typedValueDropped)
+                }
+                return
+            }
             self.editBand(index) { change(&$0, value) }
         }
     }
