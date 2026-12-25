@@ -332,7 +332,8 @@ struct BarMessage: Equatable {
                                  text: HeadphoneSuggestions.headline(offered.entry.title),
                                  detail: detail.joined(separator: "\n\n"), action: .apply,
                                  entry: offered.entry,
-                                 alternatives: offered.alternatives.count > 1 ? offered.alternatives : [])
+                                 alternatives: offered.alternatives.count > 1 ? offered.alternatives : [],
+                                 replacesUnsaved: facts.unsavedCurve)
         if facts.suggestionBusy {
             message.text = "Fitting \(SafeText.scrubbed(offered.entry.title, limit: 48))\u{2026}"
             message.action = nil

@@ -36,12 +36,30 @@ struct ShellBar: View {
         .overlay(alignment: .top) { Rectangle().fill(Tone.rule).frame(height: 1).allowsHitTesting(false) }
         .overlay(alignment: .bottom) {
             if form.messageOpen, let detail = message?.detail, !detail.isEmpty {
-                DetailPanel(text: detail)
+                DetailPanel(text: detail, apply: confirmed(message))
                     .offset(y: -Metric.bar)
             }
         }
         .onChange(of: message?.text, initial: true) { _, text in announce(text) }
         .onChange(of: message?.kind) { form.messageOpen = false }
+    }
+
+    private func confirmed(_ message: BarMessage?) -> (() -> Void)? {
+        guard let message, message.action == .apply, message.replacesUnsaved, controller.eqControlsEnabled,
+              let entry = form.pending else { return nil }
+        return {
+            form.messageOpen = false
+            suggestions.accept(entry)
+        }
+    }
+
+    private func offer(_ entry: AutoEqEntry, _ message: BarMessage) {
+        guard message.replacesUnsaved else {
+            suggestions.accept(entry)
+            return
+        }
+        form.messageOpen = true
+        form.pending = entry
     }
 
     private var state: some View {
@@ -108,6 +126,14 @@ struct ShellBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(message.text)
             actions(message)
+            if message.waiting > 0 {
+                Text(verbatim: "+\(message.waiting)")
+                    .font(Face.data)
+                    .foregroundStyle(Tone.inverse)
+                    .fixedSize()
+                    .help(Self.waitingWords(message.waiting))
+                    .accessibilityLabel(Text(verbatim: Self.waitingWords(message.waiting)))
+            }
             if !message.detail.isEmpty {
                 BlockButton("Details", .inverse, height: 24) { form.messageOpen.toggle() }
                     .fixedSize()
@@ -126,18 +152,10 @@ struct ShellBar: View {
         case .useBuiltInMic:
             BlockButton("Use Built-in Mic", .inverse, height: 24) { micGuard.useBuiltInMic() }
                 .fixedSize()
-            if message.waiting > 0 {
-                Text(verbatim: "+\(message.waiting)")
-                    .font(Face.data)
-                    .foregroundStyle(Tone.inverse)
-                    .fixedSize()
-                    .help(Self.waitingWords(message.waiting))
-                    .accessibilityLabel(Text(verbatim: Self.waitingWords(message.waiting)))
-            }
         case .apply:
             let writable = controller.eqControlsEnabled
             if let entry = message.entry {
-                BlockButton("Apply", .inverse, height: 24) { suggestions.accept(entry) }
+                BlockButton("Apply", .inverse, height: 24) { offer(entry, message) }
                     .fixedSize()
                     .disabled(!writable)
                     .help(controller.eqControlsHelp ?? "")
@@ -146,7 +164,7 @@ struct ShellBar: View {
                 Menu {
                     ForEach(message.alternatives) { entry in
                         Button {
-                            suggestions.accept(entry)
+                            offer(entry, message)
                         } label: {
                             Text(verbatim: "\(entry.title) (\(entry.source))")
                         }
@@ -240,11 +258,25 @@ struct ShellBar: View {
 
 private struct DetailPanel: View {
     let text: String
+    var apply: (() -> Void)?
     @State private var natural: CGFloat = 40
 
     private static let limit: CGFloat = 200
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            words
+            if let apply {
+                BlockButton("Apply", .solid, height: 28, fills: true, spoken: "Apply and replace my curve", action: apply)
+                    .padding([.horizontal, .bottom], Metric.margin)
+            }
+        }
+        .frame(width: Metric.width)
+        .background { Rectangle().fill(Tone.raised) }
+        .overlay { Rectangle().strokeBorder(Tone.edge, lineWidth: 1).allowsHitTesting(false) }
+    }
+
+    private var words: some View {
         ScrollView(.vertical) {
             Text(verbatim: text)
                 .font(Face.body)
@@ -256,7 +288,5 @@ private struct DetailPanel: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { natural = $0 }
         }
         .frame(width: Metric.width, height: min(natural, Self.limit))
-        .background { Rectangle().fill(Tone.raised) }
-        .overlay { Rectangle().strokeBorder(Tone.edge, lineWidth: 1).allowsHitTesting(false) }
     }
 }
