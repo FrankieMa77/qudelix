@@ -382,11 +382,12 @@ struct VolumeControl: View {
 
     var body: some View {
         let linked = controller.isLinked
+        let writable = linked && controller.canWriteNow
         HStack(spacing: 12) {
             BlockToggle("Mute", isOn: Binding(get: { controller.muted },
                                               set: { controller.setMute($0) }),
                         height: 24)
-                .disabled(!linked)
+                .disabled(!writable)
                 .help(controller.muted ? "Unmute" : "Mute")
             InkSlider(title: "Volume in decibels",
                       value: Binding(get: { linked ? controller.volumeDb : controller.volumeRange.lowerBound },
@@ -394,7 +395,7 @@ struct VolumeControl: View {
                       range: controller.volumeRange, step: 0.1, keyStep: 1,
                       format: DisplayFormat.accessibleDecibels)
                 .frame(height: 24)
-                .disabled(!linked || controller.muted)
+                .disabled(!writable || controller.muted)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(verbatim: linked ? Num.plain(controller.volumeDb) : "–")
                     .font(Face.value)
