@@ -298,9 +298,14 @@ final class PickFollowTests: XCTestCase {
 
     func testAnEmptySlotWhileFollowingTheReferenceLeavesTheUsersCurve() async {
         let (sim, c, a) = await engaged()
+        let followed = sim.live
         c.loadPreset(5)
         sim.deliver()
-        assertPicked(sim, a, start)
+        run(a, sim)
+        XCTAssertTrue(a.autoFit)
+        XCTAssertTrue(a.following)
+        assertDevice(sim, followed)
+        XCTAssertEqual(SimCurve(bands: a.baseBands, preGain: a.basePreGain).quantized, start.quantized)
     }
 
     func testAnOldReadbackOnItsWayIsNotAdoptedAsTheBase() async {
@@ -460,6 +465,342 @@ final class PickFollowTests: XCTestCase {
         XCTAssertFalse(step(c, a))
     }
 
+    private func realReport(_ sim: SimFiveK, _ hex: String) {
+        sim.rig.ingest([Wire.notification(hex.split(separator: " ").map { UInt8($0, radix: 16)! })])
+    }
+
+    private func edit(_ c: QudelixController, _ sim: SimFiveK) {
+        var band = c.bands[4]
+        band.gain = 5
+        c.updateBand(4, band)
+        sim.deliver()
+    }
+
+    private func strip(_ c: QudelixController) -> StripContent {
+        StripContent.make(ShellFacts(controller: c))
+    }
+
+    private let emptyNote = "Slot 6 is empty on the 5K. Nothing was loaded."
+
+    func testTheRealReportsAreReadAsFourByteNumbers() async {
+        let (sim, c, _) = await make(current: 1)
+        realReport(sim, "81 00 00 00 00 02")
+        XCTAssertEqual(c.activePreset, 2)
+        realReport(sim, "81 00 00 00 00 ff")
+        XCTAssertNil(c.activePreset)
+        realReport(sim, "82 00 00 00 00 00")
+        XCTAssertFalse(c.eqEnabled)
+    }
+
+    func testAnEqOnReportShowsOn() async {
+        let rig = DeviceRig()
+        await rig.connect(enabled: false)
+        rig.controller.debugIngest(Wire.notification([130, 0, 0, 0, 0, 1]))
+        XCTAssertTrue(rig.controller.eqEnabled)
+    }
+
+    func testASlotAbove20IsNoSlotOfOursAndTheCurveIsReadAgain() async {
+        let (sim, c, _) = await make(current: 2)
+        c.clearSendTrace()
+        realReport(sim, "81 00 00 00 00 1b")
+        XCTAssertNil(c.activePreset)
+        XCTAssertNil(c.sourceSlot)
+        XCTAssertTrue(c.sendTrace.contains { $0.contains("reqEqPreset") }, "\(c.sendTrace)")
+    }
+
+    func testUpdateAfterAnEditWritesTheSlotTheCurveCameFrom() async {
+        let (sim, c, _) = await make()
+        c.loadPreset(2)
+        sim.deliver()
+        edit(c, sim)
+        XCTAssertNil(c.activePreset)
+        XCTAssertEqual(c.sourceSlot, 2)
+        XCTAssertEqual(strip(c).line, "Not saved to slot 3")
+        XCTAssertTrue(strip(c).actions.contains(.update))
+        c.savePreset(c.sourceSlot ?? -1)
+        sim.deliver()
+        XCTAssertEqual(sim.slots[2]?.quantized, sim.live.quantized)
+        XCTAssertEqual(sim.slots[1]?.quantized, slotA.quantized)
+        XCTAssertEqual(sim.slots[3]?.quantized, slotC.quantized)
+        XCTAssertNil(sim.slots[0])
+        XCTAssertEqual(c.activePreset, 2)
+    }
+
+    func testAPresetImportOrFitHasNoSourceSlot() async {
+        let (sim, c, _) = await make()
+        let picks: [() -> Void] = [
+            { c.apply(self.file(self.slotC), named: "library") },
+            { c.importText(QudelixController.exportText(bands: self.slotB.bands,
+                                                        preGain: self.slotB.preGain, mutedBands: [:])) },
+            { self.headphoneFit(c, self.slotA) },
+        ]
+        for pick in picks {
+            c.loadPreset(2)
+            sim.deliver()
+            XCTAssertEqual(c.sourceSlot, 2)
+            pick()
+            sim.deliver()
+            XCTAssertNil(c.sourceSlot)
+            XCTAssertFalse(strip(c).actions.contains(.update))
+        }
+    }
+
+    func testUndoBringsTheSourceSlotBack() async {
+        let (sim, c, _) = await make()
+        c.loadPreset(2)
+        sim.deliver()
+        c.apply(file(slotC), named: "library")
+        sim.deliver()
+        c.undoEqEdit()
+        sim.deliver()
+        XCTAssertEqual(c.sourceSlot, 2)
+    }
+
+    func testTheSourceSlotDoesNotCrossBanksOrDevices() async {
+        let (sim, c, _) = await make()
+        c.loadPreset(2)
+        sim.deliver()
+        edit(c, sim)
+        c.debugIngest(Wire.deviceConfig(eqMode: 1, group: 2, slot: 255))
+        XCTAssertNil(c.sourceSlot)
+        await sim.rig.detachUSB()
+        XCTAssertNil(c.sourceSlot)
+    }
+
+    func testAnEditedCurveKeepsItsSourceSlotAcrossAReconnect() async {
+        let (sim, c, _) = await make()
+        c.loadPreset(2)
+        sim.deliver()
+        edit(c, sim)
+        c.flushEqSnapshot()
+        let edited = sim.live
+        await sim.rig.detachUSB()
+        await sim.rig.connect(bands: edited.bands, preGain: edited.preGain, slot: 255)
+        XCTAssertNil(c.activePreset)
+        XCTAssertEqual(c.sourceSlot, 2)
+    }
+
+    func testLinkThisOutputBindsTheLoadedSlot() async {
+        let (sim, c, _) = await make()
+        c.loadPreset(2)
+        sim.deliver()
+        XCTAssertEqual(c.activePreset, 2)
+        edit(c, sim)
+        XCTAssertNil(c.activePreset, "nothing to link, never slot 1")
+    }
+
+    func testARefusedLoadKeepsMarkSourceAndUndoAndSaysSo() async {
+        let (sim, c, _) = await make()
+        c.loadPreset(2)
+        sim.deliver()
+        let undos = c.undoStack.count
+        c.loadPreset(5)
+        sim.deliver()
+        XCTAssertEqual(c.activePreset, 2)
+        XCTAssertEqual(c.sourceSlot, 2)
+        XCTAssertEqual(c.undoStack.count, undos)
+        XCTAssertEqual(c.lastImportSummary, emptyNote)
+        assertDevice(sim, slotB)
+    }
+
+    func testARefusalThatLooksLikeASuccessIsStillARefusal() async {
+        let (sim, c, _) = await make(current: 2)
+        c.loadPreset(0)
+        sim.deliver()
+        XCTAssertEqual(c.activePreset, 2)
+        XCTAssertEqual(c.lastImportSummary, "Slot 1 is empty on the 5K. Nothing was loaded.")
+    }
+
+    func testARefusedLoadKeepsAutoFitOnAndFollowing() async {
+        let (sim, c, a) = await engaged()
+        let followed = sim.live
+        c.loadPreset(5)
+        a.tick(context())
+        assertDevice(sim, start, "no write over the slot until the 5K has answered")
+        sim.deliver()
+        XCTAssertTrue(a.autoFit)
+        run(a, sim)
+        XCTAssertTrue(a.following)
+        assertDevice(sim, followed)
+        XCTAssertNil(c.activePreset)
+        XCTAssertEqual(c.lastImportSummary, emptyNote)
+    }
+
+    func testTicksWaitForTheAnswerToALoad() async {
+        let (sim, c, a) = await engaged(trim: true)
+        c.loadPreset(1)
+        run0(a)
+        assertDevice(sim, slotA)
+        sim.deliver()
+        XCTAssertFalse(a.autoFit)
+    }
+
+    private func run0(_ a: EqAutomation) {
+        for _ in 0..<3 { a.tick(context()) }
+    }
+
+    func testASecondLoadThatIsRefusedStaysOnTheFirst() async {
+        let (sim, c, _) = await make()
+        c.loadPreset(1)
+        c.loadPreset(5)
+        sim.deliver()
+        XCTAssertEqual(c.activePreset, 1)
+        XCTAssertEqual(c.sourceSlot, 1)
+        assertDevice(sim, slotA)
+    }
+
+    func testALoadWithNoAnswerCountsAsLoaded() async {
+        let (sim, c, a) = await engaged()
+        sim.answersConfig = false
+        c.loadPreset(1)
+        sim.deliver()
+        try? await Task.sleep(for: .milliseconds(2300))
+        sim.deliver()
+        XCTAssertEqual(c.activePreset, 1)
+        XCTAssertFalse(a.autoFit)
+        XCTAssertEqual(SimCurve(bands: c.bands, preGain: c.preGain).quantized, slotA.quantized)
+    }
+
+    private enum Tool: CaseIterable { case shape, compare, tones }
+
+    private func tones() -> ToneTester {
+        let out = ToneTester()
+        out.previewSet(phase: .finished, bandsDone: 10, suggestion: ToneTestMath.suggest([
+            (31, 75), (63, 50), (125, 28), (250, 12), (500, 4),
+            (1000, 0), (2000, -4), (4000, -8), (8000, 6), (16000, 30)]))
+        return out
+    }
+
+    private func keep(_ tool: Tool, _ c: QudelixController, _ sim: SimFiveK) -> [QxEqBandValue] {
+        switch tool {
+        case .shape:
+            let tuner = BlindTuner()
+            tuner.start(c, mode: .shape, chance: .seeded(3))
+            while tuner.phase == .running {
+                sim.deliver()
+                tuner.isConsistencyCheck ? tuner.noDifference(c) : tuner.choose(preferA: true, c)
+            }
+            let kept = tuner.resultBands
+            XCTAssertEqual(tuner.verdict, .usable)
+            tuner.keepResult(c)
+            XCTAssertEqual(tuner.phase, .idle)
+            sim.deliver()
+            return kept
+        case .compare:
+            let tuner = ABTuner()
+            tuner.start(c, chance: .seeded(3))
+            while tuner.phase == .running {
+                sim.deliver()
+                tuner.isConsistencyCheck ? tuner.noDifference(c) : tuner.choose(preferA: true, c)
+            }
+            let kept = tuner.resultBands
+            tuner.keepResult(c)
+            XCTAssertEqual(tuner.phase, .idle)
+            sim.deliver()
+            return kept
+        case .tones:
+            tones().applySuggestion(c)
+            sim.deliver()
+            return c.bands
+        }
+    }
+
+    private func drop(_ tool: Tool, finished: Bool, _ c: QudelixController, _ sim: SimFiveK) {
+        switch tool {
+        case .shape:
+            let tuner = BlindTuner()
+            tuner.start(c, mode: .shape, chance: .seeded(3))
+            sim.deliver()
+            while finished, tuner.phase == .running {
+                tuner.isConsistencyCheck ? tuner.noDifference(c) : tuner.choose(preferA: true, c)
+                sim.deliver()
+            }
+            finished ? tuner.discardResult(c) : tuner.cancel(c)
+        case .compare:
+            let tuner = ABTuner()
+            tuner.start(c, chance: .seeded(3))
+            sim.deliver()
+            while finished, tuner.phase == .running {
+                tuner.isConsistencyCheck ? tuner.noDifference(c) : tuner.choose(preferA: true, c)
+                sim.deliver()
+            }
+            finished ? tuner.discardResult(c) : tuner.cancel(c)
+        case .tones:
+            let tuner = tones()
+            c.beginEqSession()
+            tuner.previewSet(phase: .running)
+            sim.deliver()
+            tuner.stop(c)
+        }
+        sim.deliver()
+    }
+
+    func testKeepingASessionResultTurnsAutoFitOffAndKeepsIt() async {
+        for tool in Tool.allCases {
+            let (sim, c, a) = await engaged()
+            let kept = keep(tool, c, sim)
+            XCTAssertFalse(a.autoFit, "\(tool)")
+            XCTAssertTrue(c.lastImportSummary?.contains(note) ?? false, "\(tool) \(c.lastImportSummary ?? "nil")")
+            run(a, sim)
+            XCTAssertEqual(sim.live.bands.map { ($0.gain * 10).rounded() },
+                           kept.map { ($0.gain * 10).rounded() }, "\(tool)")
+            XCTAssertNil(c.activePreset, "\(tool)")
+        }
+    }
+
+    func testDroppingASessionKeepsAutoFitOnOverTheUsersCurve() async {
+        for tool in Tool.allCases {
+            for finished in [false, true] {
+                let (sim, c, a) = await engaged()
+                let followed = sim.live
+                drop(tool, finished: finished, c, sim)
+                run(a, sim)
+                let label = "\(tool) finished \(finished)"
+                XCTAssertTrue(a.autoFit, label)
+                XCTAssertTrue(a.following, label)
+                XCTAssertEqual(SimCurve(bands: a.baseBands, preGain: a.basePreGain).quantized,
+                               start.quantized, label)
+                XCTAssertEqual(sim.live.quantized, followed.quantized, label)
+            }
+        }
+    }
+
+    func testAutoTrimTrimsAKeptResultOnce() async {
+        for tool in Tool.allCases {
+            for fit in [false, true] {
+                let (sim, c, a) = await engaged(fit: fit, trim: true)
+                let kept = keep(tool, c, sim)
+                run(a, sim)
+                let label = "\(tool) fit \(fit)"
+                XCTAssertFalse(a.autoFit, label)
+                XCTAssertTrue(a.autoTrimOn, label)
+                XCTAssertEqual(a.baseBands.map { ($0.gain * 10).rounded() },
+                               kept.map { ($0.gain * 10).rounded() }, label)
+                let base = SimCurve(bands: a.baseBands, preGain: a.basePreGain)
+                XCTAssertLessThanOrEqual(a.basePreGain, start.preGain + 0.05, label)
+                assertTrimmed(sim, a, base, goal: base)
+            }
+        }
+    }
+
+    func testASessionDoesNotStartWhileTheEqModeChanges() async {
+        let (sim, c, a) = await engaged(fit: false, trim: true)
+        c.setEqMode(twentyBand: true)
+        XCTAssertTrue(c.eqSettling)
+        let shape = BlindTuner()
+        shape.start(c, mode: .shape)
+        let compare = ABTuner()
+        compare.start(c)
+        XCTAssertEqual(shape.phase, .idle)
+        XCTAssertEqual(compare.phase, .idle)
+        XCTAssertFalse(c.byEarSessionActive)
+        XCTAssertNotNil(shape.note)
+        c.debugIngest(Wire.deviceConfig(eqMode: 0, group: 0, slot: 255))
+        sim.deliver()
+        run(a, sim)
+        XCTAssertEqual(SimCurve(bands: a.baseBands, preGain: a.basePreGain).quantized, start.quantized)
+    }
+
     private func assertTrimmed(_ sim: SimFiveK, _ a: EqAutomation, _ base: SimCurve, goal: SimCurve,
                                file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertFalse(a.trim.isZero, "the trim is live", file: file, line: line)
@@ -527,7 +868,7 @@ final class PickFollowTests: XCTestCase {
 
         check("slot 1", slotA, mark: 1, fitOn: false) { c.loadPreset(1) }
         check("slot 2", slotB, mark: 2, fitOn: false) { c.loadPreset(2) }
-        check("empty slot", slotB, mark: 5, fitOn: false) { c.loadPreset(5) }
+        check("empty slot", slotB, mark: 2, fitOn: false) { c.loadPreset(5) }
         check("preset P", presetP, mark: nil, fitOn: false) { c.apply(file(presetP), named: "P") }
         check("preset Q", presetQ, mark: nil, fitOn: false) { c.apply(file(presetQ), named: "Q") }
         if fit {

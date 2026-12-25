@@ -25,6 +25,7 @@ final class SimFiveK {
     let group = QxEqGroup.user
     var reportsOnlyTransition = false
     var holdReadbacks = false
+    var answersConfig = true
 
     private(set) var live: SimCurve
     private(set) var slots: [Int: SimCurve]
@@ -80,6 +81,7 @@ final class SimFiveK {
 
     func pressSlot(_ index: Int) {
         load(index)
+        if slots[index] != nil { readback(live) }
         deliver()
     }
 
@@ -98,7 +100,6 @@ final class SimFiveK {
             current = index
             path.append(live)
             report(Int(group.rawValue), index)
-            readback(live)
         } else {
             report(index, Int(group.rawValue))
         }
@@ -135,6 +136,9 @@ final class SimFiveK {
             slots[Int(data[0])] = live
         case .reqEqPreset:
             readback(live)
+        case .reqDevConfig:
+            guard data == [0xC0], answersConfig else { return }
+            outbox.append(Wire.deviceConfig(eqMode: 0, group: group.rawValue, slot: current))
         case .saveAll:
             flash = live
             saves.append(live)
