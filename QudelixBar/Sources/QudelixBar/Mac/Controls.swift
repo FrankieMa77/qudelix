@@ -349,6 +349,7 @@ struct InkSlider: View {
     var axis: Axis = .horizontal
     var small = false
     var onSolid = false
+    var dim = false
     var format: (Double) -> String = { Num.plain($0) }
     var onEditing: (Bool) -> Void = { _ in }
 
@@ -401,7 +402,7 @@ struct InkSlider: View {
                     ? CGRect(x: side, y: low, width: thickness, height: high - low)
                     : CGRect(x: low, y: side, width: high - low, height: thickness))
             }
-            let mark = onSolid ? Tone.inverse : enabled ? Tone.text : Tone.muted
+            let mark = onSolid ? Tone.inverse : enabled && !dim ? Tone.text : Tone.muted
             context.fill(bar(0, length, track), with: .style(onSolid ? Tone.inverseTrack : Tone.raised))
             let zero = origin == nil ? (axis == .vertical ? length : 0) : place(neutral)
             if let ink, enabled {

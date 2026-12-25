@@ -186,7 +186,8 @@ struct StageView: View {
     }
 
     private func strength(_ title: String, _ value: Binding<Double>, help: String) -> some View {
-        InkSlider(title: title, value: value, range: 0...100, step: 1, small: true, format: { Num.plain($0, 0) + " %" })
+        InkSlider(title: title, value: value, range: 0...100, step: 1, small: true, dim: !stageState.stage.enabled,
+                  format: { Num.plain($0, 0) + " %" })
             .frame(height: 16)
             .help(stageState.stage.enabled ? help : help + Self.turnsOn)
     }
