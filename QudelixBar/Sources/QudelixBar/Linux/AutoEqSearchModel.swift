@@ -452,7 +452,7 @@ package final class AutoEqSearchModel {
             publish()
             return false
         }
-        let outcome = host.eq.apply(result.file, named: candidate.title)
+        let outcome = host.eq.apply(result.file, named: candidate.title, headphoneFit: true)
         if outcome.accepted {
             landReference(result.file, headphone: candidate.title,
                           source: fittedSource?.displayName ?? source.displayName,
@@ -474,7 +474,7 @@ package final class AutoEqSearchModel {
             return false
         }
         let outcome = host.eq.apply(result.file, named: name,
-                                    undoLabel: "correction for \(name)")
+                                    undoLabel: "correction for \(name)", headphoneFit: true)
         guard outcome.accepted else {
             summary = outcome.summary
             publish()

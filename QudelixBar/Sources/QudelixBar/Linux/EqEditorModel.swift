@@ -50,6 +50,7 @@ package struct EqEditorState: Equatable {
     package var selected: Int?
     package var isGraphic = false
     package var canEdit = false
+    package var canStepHistory = false
     package var canUndo = false
     package var canRedo = false
     package var readOnlyReason: String?
@@ -105,7 +106,13 @@ package final class EqEditorModel {
         var requested: ParametricEQFile?
         var curve: [QxEqBandValue]?
         var preGain: Double?
+        var slotEdited = true
     }
+
+    private var slotEdited = false
+    private var wroteOnOurOwn = false
+    private var savedSlot: Int?
+    private var sessionStart: (bands: [QxEqBandValue], preGain: Double)?
 
     private enum WriteKey: Hashable {
         case band(Int)
@@ -234,6 +241,14 @@ package final class EqEditorModel {
     func setSessionActive(_ on: Bool) {
         guard on != sessionActive else { return }
         sessionActive = on
+        if on {
+            sessionStart = (bands, preGain)
+        } else if let start = sessionStart {
+            sessionStart = nil
+            if !ReferenceFollower.sameQuantized(bands, start.bands) || abs(preGain - start.preGain) > 0.05 {
+                slotEdited = true
+            }
+        }
         publish()
     }
 
@@ -265,6 +280,18 @@ package final class EqEditorModel {
         }
     }
 
+    func markedSlot(reported: Int?) -> Int? {
+        if let reported { return reported }
+        return !slotEdited && wroteOnOurOwn ? activeSlot : nil
+    }
+
+    var markedName: String? { activeName }
+
+    func savedToSlot(_ index: Int) {
+        savedSlot = index
+        if activeSlot == index { slotEdited = false }
+    }
+
     func liveCurve() -> PresetLibrary.LiveCurve? {
         guard linkedAndRead else { return nil }
         var live = bands
@@ -277,7 +304,7 @@ package final class EqEditorModel {
 
     @discardableResult
     func apply(_ file: ParametricEQFile, named name: String? = nil,
-               undoLabel: String = "import") -> EqImportResult {
+               undoLabel: String = "import", headphoneFit: Bool = false) -> EqImportResult {
         if let refusal = writeRefusal {
             return EqImportResult(accepted: false, summary: refusal)
         }
@@ -311,7 +338,7 @@ package final class EqEditorModel {
                 self.sourceCurve = self.bands
                 self.sourcePreGain = self.preGain
                 self.publish()
-                self.host.eqHost.onBaseEvent?(.fit)
+                self.host.eqHost.onBaseEvent?(headphoneFit ? .headphoneFit : .fit)
                 await self.host.refreshStatus()
             } catch {
                 DebugLog.shared.log("import failed: \(QudelixCLI.describe(error))")
@@ -458,6 +485,7 @@ package final class EqEditorModel {
             band.gain = 0
             commitBand(index, band, persist: true, record: false, force: false)
         }
+        host.eqHost.onBaseEvent?(.cleared)
     }
 
     package func resetLayout() {
@@ -472,6 +500,7 @@ package final class EqEditorModel {
             commitBand(index, QxEqBandValue(filter: .peak, freq: defaults[index], gain: 0, q: 1),
                        persist: true, record: false, force: false)
         }
+        host.eqHost.onBaseEvent?(.cleared)
     }
 
     private func forgetSource() {
@@ -482,7 +511,8 @@ package final class EqEditorModel {
     }
 
     private var currentMemo: SourceMemo {
-        SourceMemo(name: sourceName, requested: requested, curve: sourceCurve, preGain: sourcePreGain)
+        SourceMemo(name: sourceName, requested: requested, curve: sourceCurve, preGain: sourcePreGain,
+                   slotEdited: slotEdited)
     }
 
     private func restore(_ memo: SourceMemo) {
@@ -490,6 +520,7 @@ package final class EqEditorModel {
         requested = memo.requested
         sourceCurve = memo.curve
         sourcePreGain = memo.preGain
+        slotEdited = memo.slotEdited
     }
 
     package var curveMatchesSource: Bool {
@@ -518,7 +549,7 @@ package final class EqEditorModel {
     package func redo() { step(undo: false) }
 
     private func step(undo: Bool) {
-        guard canEdit else { return }
+        guard canWriteBands, !sessionActive else { return }
         guard let entry = undo ? undoStack.popLast() : redoStack.popLast() else { return }
         let entryMemo = (undo ? undoMemos.popLast() : redoMemos.popLast()) ?? SourceMemo()
         let here = makeEntry(entry.label)
@@ -569,7 +600,7 @@ package final class EqEditorModel {
         let band = QxSession.clamped(value)
         guard force || band != bands[index] else { return }
         guard QxPacket.bandParamPayload(group: group, band: index, band) != nil else { return }
-        if record { checkpoint("band \(index + 1)") }
+        if record { checkpoint("band \(index + 1)") } else { wroteOnOurOwn = true }
         bands[index] = band
         if band.filter != .bypass, muted[index] != nil { muted[index] = nil }
         enqueue(.band(index), .band(band))
@@ -581,7 +612,7 @@ package final class EqEditorModel {
         guard canWriteBands, db.isFinite else { return }
         let clamped = EQHeadroom.clamp(db)
         guard force || clamped != preGain else { return }
-        if record { checkpoint("pre-gain") }
+        if record { checkpoint("pre-gain") } else { wroteOnOurOwn = true }
         preGain = clamped
         enqueue(.preGain, .preGain(clamped))
         if persist { host.armSave() }
@@ -590,6 +621,7 @@ package final class EqEditorModel {
 
     func checkpoint(_ label: String, discrete: Bool = false) {
         guard !suppressUndo else { return }
+        defer { if !sessionActive { slotEdited = true } }
         let now = host.clock.now()
         let continuing = !discrete && label == lastEditLabel
             && now.timeIntervalSince(lastEditAt) < Self.burstWindow
@@ -614,7 +646,9 @@ package final class EqEditorModel {
     }
 
     private func makeEntry(_ label: String) -> EqHistoryEntry {
-        let snapshot = EqSnapshot(groupRaw: group.rawValue, bands: bands, preGain: preGain,
+        let base = host.eqHost.baseProvider?()
+        let snapshot = EqSnapshot(groupRaw: group.rawValue, bands: base?.bands ?? bands,
+                                  preGain: base?.preGain ?? preGain,
                                   enabled: enabled, name: activeName, mutedBands: muted,
                                   deviceIdentity: identity, activePreset: activeSlot)
         return EqHistoryEntry(recordedAt: host.clock.now(), label: label, snapshot: snapshot)
@@ -740,6 +774,10 @@ package final class EqEditorModel {
         preGain = db
     }
 
+    func putBaseBack(_ session: QxSession, _ base: (bands: [QxEqBandValue], preGain: Double)) async -> Bool {
+        await writeBaseDirect(session, base)
+    }
+
     func committingToFlash(_ session: QxSession, _ send: () async -> Void) async -> Bool {
         flashHolds += 1
         defer { flashHolds -= 1 }
@@ -787,6 +825,10 @@ package final class EqEditorModel {
         undoMemos = []
         redoMemos = []
         modeSwitchPending = false
+        slotEdited = false
+        wroteOnOurOwn = false
+        savedSlot = nil
+        sessionStart = nil
         group = snapshot.eqGroup
         identity = snapshot.deviceIdentity
         activeSlot = snapshot.activePresetIndex
@@ -814,6 +856,7 @@ package final class EqEditorModel {
     }
 
     func sessionClosed() {
+        wroteOnOurOwn = false
         host.eqHost.endEqSession()
         host.eqHost.onBaseEvent?(.reset)
         flashHolds = 0
@@ -875,6 +918,14 @@ package final class EqEditorModel {
                     host.eqHost.onBaseEvent?(.group)
                 }
                 activeSlot = snapshot.activePresetIndex
+                if let index = activeSlot, !groupMoved {
+                    slotEdited = false
+                    wroteOnOurOwn = false
+                    if index != savedSlot { host.eqHost.onBaseEvent?(.deviceSlot) }
+                } else if groupMoved {
+                    slotEdited = false
+                    wroteOnOurOwn = false
+                }
                 reloadFromDevice()
             }
         }
@@ -919,7 +970,7 @@ package final class EqEditorModel {
 
     private func adoptDeviceState(_ preset: QxUserEqPreset, snapshot: QxStatusSnapshot) {
         group = snapshot.eqGroup
-        activeSlot = snapshot.activePresetIndex
+        activeSlot = markedSlot(reported: snapshot.activePresetIndex)
         activeName = snapshot.activePresetName
         bands = preset.bands
         preGain = EQHeadroom.clamp(preset.preGain)
@@ -933,7 +984,11 @@ package final class EqEditorModel {
     }
 
     func presetLoading(_ label: String, slot: Int) {
+        let followed = host.eqHost.baseProvider?() != nil
         checkpoint("load " + label, discrete: true)
+        slotEdited = false
+        wroteOnOurOwn = followed
+        savedSlot = nil
         muted = [:]
         forgetSource()
         activeSlot = slot
@@ -1019,6 +1074,7 @@ package final class EqEditorModel {
         next.selected = selected
         next.isGraphic = isGraphic
         next.canEdit = canEdit
+        next.canStepHistory = canWriteBands && !sessionActive
         next.canUndo = !undoStack.isEmpty
         next.canRedo = !redoStack.isEmpty
         next.readOnlyReason = sessionActive ? Self.sessionRefusal : (following ? Self.followRefusal : nil)

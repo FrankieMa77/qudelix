@@ -444,7 +444,7 @@ enum AppWindow {
             typing = HistoryActionGate.isEditable(focus)
         }
         let state = model.eq.state
-        let enabled = HistoryActionGate.enabled(onEqPage: onEq, typing: typing, canEdit: state.canEdit,
+        let enabled = HistoryActionGate.enabled(onEqPage: onEq, typing: typing, canEdit: state.canStepHistory,
                                                 canUndo: state.canUndo, canRedo: state.canRedo)
         g_simple_action_set_enabled(undoAction, enabled.undo ? 1 : 0)
         g_simple_action_set_enabled(redoAction, enabled.redo ? 1 : 0)

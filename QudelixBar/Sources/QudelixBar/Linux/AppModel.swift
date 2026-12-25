@@ -134,6 +134,7 @@ package final class AppModel {
     private var stopped = false
     private var started = false
     private var pendingSave = false
+    private var committingSave = false
     private var requestedNames: Set<Int> = []
     private var failureStreak = 0
     private var retryDelay: TimeInterval
@@ -282,6 +283,20 @@ package final class AppModel {
         kick()
     }
 
+    func commitPendingSave() -> Bool {
+        if committingSave { return false }
+        guard pendingSave, saveTimer != nil, !stopped, !eq.hasMutes, !eq.sessionActive,
+              session?.isConnected == true else { return true }
+        saveTimer?.cancel()
+        saveTimer = nil
+        committingSave = true
+        Task { @MainActor in
+            await self.flushSave()
+            self.committingSave = false
+        }
+        return false
+    }
+
     package func flushSave() async {
         saveTimer?.cancel()
         saveTimer = nil
@@ -302,6 +317,13 @@ package final class AppModel {
     private func publish(_ change: (inout AppModelState) -> Void) {
         var next = state
         change(&next)
+        if let status = next.status {
+            let marked = eq.markedSlot(reported: status.activePresetIndex)
+            if marked != status.activePresetIndex {
+                next.status?.activePresetIndex = marked
+                next.status?.activePresetName = eq.markedName
+            }
+        }
         guard next != state else { return }
         let previous = state
         state = next

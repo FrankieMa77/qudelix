@@ -628,16 +628,16 @@ final class QxSession {
             guard group == eqGroup.rawValue else { return }
             switch data[0] {
             case 129:
-                if data.count >= 3 {
-                    state.eqPresetIdx = Int(data[2])
+                if let value = QxPacket.notifiedValue(data) {
+                    state.eqPresetIdx = value
                     lastPresetStale = true
-                    emit(Self.slotIndex(Int(data[2])).map { "preset \($0 + 1) is now active" }
+                    emit(Self.slotIndex(value).map { "preset \($0 + 1) is now active" }
                          ?? "no preset slot is active")
                 }
             case 130:
-                if data.count >= 3 {
-                    state.eqEnabled = data[2] != 0
-                    emit("eq \(data[2] != 0 ? "on" : "off")")
+                if let value = QxPacket.notifiedValue(data) {
+                    state.eqEnabled = value != 0
+                    emit("eq \(value != 0 ? "on" : "off")")
                 }
             default:
                 break

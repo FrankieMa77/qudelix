@@ -124,9 +124,15 @@ package final class PresetSlotsModel {
         guard !host.eq.sessionActive else { return host.notify(.failure, EqEditorModel.sessionRefusal) }
         let wasActive = activeIndex == index
         let before = (host.eq.liveBands, host.eq.livePreGain)
+        let followed = host.eqHost.baseProvider?()
+        _ = host.eqHost.takeAnnouncement()
         host.eq.presetLoading(label(forSlot: index), slot: index)
         run(failure) { [weak self] session in
             guard let self else { return }
+            if let followed, !(await self.host.eq.putBaseBack(session, followed)) {
+                self.host.eq.reloadFromDevice()
+                return self.fail(failure)
+            }
             do {
                 let preset = try await session.loadPreset(index: index, recording: false)
                 let snapshot = await session.snapshot()
@@ -135,7 +141,9 @@ package final class PresetSlotsModel {
                 self.activeIndex = index
                 self.publish()
                 let changed = before.0 != preset.bands || abs(before.1 - preset.preGain) > 0.001
-                self.host.notify(.success, Self.loadMessage(slot: index, wasActive: wasActive, changed: changed))
+                let message = Self.loadMessage(slot: index, wasActive: wasActive, changed: changed)
+                let note = self.host.eqHost.takeAnnouncement()
+                self.host.notify(.success, note.map { message + " " + $0 } ?? message)
                 await self.host.refreshStatus()
             } catch {
                 DebugLog.shared.log("preset load failed: \(QudelixCLI.describe(error))")
@@ -191,6 +199,7 @@ package final class PresetSlotsModel {
                 return self.fail(failure)
             }
             guard saved else { return self.fail(failure) }
+            self.host.eq.savedToSlot(index)
             if confirmed && renameFailed {
                 self.host.notify(.failure, Self.renameUnconfirmed)
             } else if confirmed {

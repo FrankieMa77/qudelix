@@ -527,8 +527,8 @@ final class EqPage {
         for control in [flattenButton, resetButton, preGainScale] {
             gtk_widget_set_sensitive(control, editable ? 1 : 0)
         }
-        gtk_widget_set_sensitive(undoButton, next.canUndo && editable ? 1 : 0)
-        gtk_widget_set_sensitive(redoButton, next.canRedo && editable ? 1 : 0)
+        gtk_widget_set_sensitive(undoButton, next.canUndo && next.canStepHistory ? 1 : 0)
+        gtk_widget_set_sensitive(redoButton, next.canRedo && next.canStepHistory ? 1 : 0)
         gtk_widget_set_tooltip_text(undoButton, next.undoLabel.map { "Undo \($0) (Ctrl+Z)" } ?? "Nothing to undo")
         gtk_widget_set_tooltip_text(redoButton, next.redoLabel.map { "Redo \($0) (Ctrl+Shift+Z)" } ?? "Nothing to redo")
 

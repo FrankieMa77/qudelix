@@ -140,6 +140,20 @@ final class LinuxEqHost: EqAutomationHost, TuneHost {
         return true
     }
 
+    private var announcement: String?
+
+    func announce(_ note: String) {
+        announcement = note
+        app.notify(.success, note)
+    }
+
+    func takeAnnouncement() -> String? {
+        defer { announcement = nil }
+        return announcement
+    }
+
+    func commitPendingSave() -> Bool { app.commitPendingSave() }
+
     func flushPendingEqSends() {}
 
     func flushEqSendsBlockingNow() {}
