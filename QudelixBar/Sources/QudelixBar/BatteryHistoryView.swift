@@ -47,7 +47,7 @@ struct BatteryHistoryBody: View {
                 BatteryChart(plot: plot,
                              ticks: window.ticks(now: now).map {
                                  (x: 1 - now.timeIntervalSince($0) / window.seconds,
-                                  label: window.tickLabel($0))
+                                  label: Self.axisLabel($0, window: window))
                              })
                     .frame(height: 220)
                     .accessibilityElement()
@@ -143,6 +143,15 @@ struct BatteryHistoryBody: View {
         let since = first.formatted(date: .abbreviated, time: .shortened)
         let count = history.readingCount
         return "Recording since \(since) · \(count) reading\(count == 1 ? "" : "s") · kept for seven days. Shaded bands mark charging; breaks mark time away."
+    }
+
+    static func axisLabel(_ date: Date, window: BatteryHistory.Window, calendar: Calendar = .current) -> String {
+        if window != .week {
+            let hour = date.formatted(Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar,
+                                                       timeZone: calendar.timeZone).hour())
+            if hour.contains(where: \.isLetter) { return hour }
+        }
+        return window.tickLabel(date, calendar: calendar)
     }
 
     static func chartAccessibility(plot: BatteryHistory.Plot, window: BatteryHistory.Window) -> String {

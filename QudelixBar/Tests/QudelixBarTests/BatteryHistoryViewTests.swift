@@ -17,6 +17,17 @@ final class BatteryHistoryViewTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    func testTheHourLabelsOfTheAxisTellMorningFromAfternoon() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let afternoon = Date(timeIntervalSince1970: 16 * 3600)
+        calendar.locale = Locale(identifier: "en_US")
+        XCTAssertEqual(BatteryHistoryBody.axisLabel(afternoon, window: .day, calendar: calendar)
+            .replacingOccurrences(of: "\u{202F}", with: " "), "4 PM")
+        calendar.locale = Locale(identifier: "en_GB")
+        XCTAssertEqual(BatteryHistoryBody.axisLabel(afternoon, window: .day, calendar: calendar), "16:00")
+    }
+
     func testDurationSurvivesIntervalsNoInt64CanHold() {
         let ceiling = BatteryHistoryBody.duration(BatteryHistoryBody.maxDurationSeconds)
         XCTAssertEqual(BatteryHistoryBody.duration(1e300), ceiling)
