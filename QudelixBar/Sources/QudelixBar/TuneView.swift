@@ -99,6 +99,11 @@ struct TuneView: View {
             stageState.engine.processor.setMuted(phase == .running)
         }
         .onAppear {
+            if !controller.byEarSessionActive {
+                tuner.abandon(controller)
+                blind.abandon(controller)
+                tones.abandon(controller)
+            }
             method = Method.opening(
                 tones: tones.phase, tuner: tuner.phase, blind: blind.phase,
                 blindMode: blind.mode, stored: Method(rawValue: storedMethod) ?? .compare)

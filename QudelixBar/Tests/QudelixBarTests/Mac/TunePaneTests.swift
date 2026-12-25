@@ -81,7 +81,7 @@ final class TunePaneTests: XCTestCase {
         XCTAssertEqual(rig.controller.sendTrace, [])
     }
 
-    func testLeavingThePaneEndsAComparisonWhoseSessionWentAwayUnseen() {
+    func testReturningToThePaneEndsAComparisonWhoseSessionWentAwayUnseen() {
         let rig = DeviceRig()
         var view = frame(rig)
         view.elsewhere = true
@@ -91,9 +91,6 @@ final class TunePaneTests: XCTestCase {
         rig.controller.endEqSession(observe: false)
         rig.controller.clearSendTrace()
         view.elsewhere = false
-        screen.show(view)
-        XCTAssertEqual(view.tuner.phase, .running)
-        view.elsewhere = true
         screen.show(view)
         XCTAssertEqual(view.tuner.phase, .idle)
         XCTAssertEqual(view.tuner.note, "Comparison stopped — the 5K disconnected.")
