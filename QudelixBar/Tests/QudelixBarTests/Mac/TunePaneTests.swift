@@ -16,10 +16,8 @@ private struct TuneFrame: View {
         Group {
             if elsewhere {
                 Text(verbatim: "Another view")
-            } else if controller.isReady {
-                ScrollView { TuneView().padding(14) }
             } else {
-                Text(verbatim: "Away")
+                PaneHost(pane: .tune, part: .constant(0), selected: .constant(nil), editing: .constant(nil))
             }
         }
         .frame(width: Metric.width, height: Metric.pane)
@@ -78,6 +76,25 @@ final class TunePaneTests: XCTestCase {
         screen.settle(0.6)
         XCTAssertFalse(rig.controller.isReady)
         XCTAssertFalse(rig.controller.byEarSessionActive)
+        XCTAssertEqual(view.tuner.phase, .idle)
+        XCTAssertEqual(view.tuner.note, "Comparison stopped — the 5K disconnected.")
+        XCTAssertEqual(rig.controller.sendTrace, [])
+    }
+
+    func testLeavingThePaneEndsAComparisonWhoseSessionWentAwayUnseen() {
+        let rig = DeviceRig()
+        var view = frame(rig)
+        view.elsewhere = true
+        let screen = ScreenReader(view)
+        defer { screen.close() }
+        view.tuner.start(rig.controller, chance: .seeded(7))
+        rig.controller.endEqSession(observe: false)
+        rig.controller.clearSendTrace()
+        view.elsewhere = false
+        screen.show(view)
+        XCTAssertEqual(view.tuner.phase, .running)
+        view.elsewhere = true
+        screen.show(view)
         XCTAssertEqual(view.tuner.phase, .idle)
         XCTAssertEqual(view.tuner.note, "Comparison stopped — the 5K disconnected.")
         XCTAssertEqual(rig.controller.sendTrace, [])
