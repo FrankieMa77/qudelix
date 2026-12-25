@@ -82,6 +82,7 @@ final class ToneTester: ObservableObject {
 
     func start(_ c: QudelixController) {
         guard Self.blocker(c) == nil, phase == .idle else { return }
+        guard !c.eqSettling else { note = ABTuner.busyNote; return }
         note = nil
         interrupted = nil
         thresholds = [:]; suggestion = []; bandsDone = 0
@@ -274,7 +275,11 @@ final class ToneTester: ObservableObject {
         let points = suggestion.filter(\.measured)
             .map { (hz: Double($0.hz), gain: $0.gain) }
             .sorted { $0.hz < $1.hz }
-        guard !points.isEmpty else { endSession(c); return }
+        guard !points.isEmpty, c.canWriteNow else { endSession(c); return }
+        if let base = c.baseProvider?() {
+            c.writeFollowed(bands: base.bands, preGain: base.preGain,
+                            persistToFlash: false, recordUndo: false)
+        }
         for i in 0..<min(c.bandCount, c.bands.count)
         where c.bands[i].filter.rendersGain {
             var band = c.bands[i]
@@ -282,6 +287,7 @@ final class ToneTester: ObservableObject {
             c.updateBand(i, band, recordUndo: false)
         }
         endSession(c)
+        c.keptSessionResult()
     }
 
 

@@ -482,6 +482,7 @@ final class BlindTuner: ObservableObject {
 
     func start(_ c: TuneHost, mode: Mode, chance: Chance = .real) {
         guard phase == .idle, mode != .trim, Self.blocker(c, mode: mode) == nil else { return }
+        guard !c.eqSettling else { note = ABTuner.busyNote; return }
         note = nil
         self.mode = mode
         self.chance = chance
@@ -535,6 +536,7 @@ final class BlindTuner: ObservableObject {
     func startTrim(_ c: TuneHost, trim: TrimGains, chance: Chance = .real) {
         guard phase == .idle, Self.blocker(c, mode: .trim) == nil,
               Self.trimAudible(trim) else { return }
+        guard !c.eqSettling else { note = ABTuner.busyNote; return }
         note = nil
         mode = .trim
         self.chance = chance
@@ -822,6 +824,7 @@ final class BlindTuner: ObservableObject {
         c.setPreGain(ABTuner.safePreGain(for: resultBands, notAbove: baselinePreGain),
                      persistToFlash: true, recordUndo: false, force: true)
         endSession(c)
+        c.keptSessionResult()
     }
 
     func discardResult(_ c: TuneHost) {

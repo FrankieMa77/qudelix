@@ -217,6 +217,7 @@ final class StripContentTests: XCTestCase {
 
     private func slot(_ facts: inout ShellFacts) {
         facts.activeSlot = 2
+        facts.sourceSlot = 2
         facts.activeLabel = "Alder AR-5"
     }
 

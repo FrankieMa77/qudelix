@@ -173,6 +173,7 @@ final class ControllerFollowTests: XCTestCase {
         c.onBaseEvent = { events.append($0) }
 
         c.loadPreset(1)
+        rig.ingest([Wire.eqConfigOnly(group: 0, slot: 1)])
         XCTAssertEqual(events.last, .slotLoad)
 
         var file = ParametricEQFile()

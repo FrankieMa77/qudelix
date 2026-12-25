@@ -396,6 +396,7 @@ package final class TuneModel {
             kept = tones.applySuggestion()
         default: break
         }
+        if kept, let note = host.takeAnnouncement() { app.notify(.success, note) }
         refresh()
         return kept
     }

@@ -84,17 +84,17 @@ package final class PresetSlotsModel {
     package var activeSlotIndex: Int? { activeIndex }
 
     package var canUpdateActive: Bool {
-        canWrite && activeIndex != nil && !host.eq.sessionActive && !host.eq.following
+        canWrite && host.eq.sourceSlot != nil && !host.eq.sessionActive && !host.eq.following
     }
 
     package func updateHelp() -> String {
         if let busy = host.eq.writeRefusal(attempted: false), host.eq.state.ready { return busy }
-        guard let active = activeIndex else { return Self.noActiveSlotHelp }
+        guard let active = host.eq.sourceSlot else { return Self.noActiveSlotHelp }
         return "Overwrite " + label(forSlot: active) + " with the current EQ"
     }
 
     package func updateActive() {
-        guard let active = activeIndex, !host.eq.following else { return }
+        guard let active = host.eq.sourceSlot, !host.eq.following else { return }
         save(slot: active)
     }
 
@@ -130,6 +130,7 @@ package final class PresetSlotsModel {
         run(failure) { [weak self] session in
             guard let self else { return }
             if let followed, !(await self.host.eq.putBaseBack(session, followed)) {
+                self.host.eq.presetRefused()
                 self.host.eq.reloadFromDevice()
                 return self.fail(failure)
             }
@@ -137,6 +138,7 @@ package final class PresetSlotsModel {
                 let preset = try await session.loadPreset(index: index, recording: false)
                 let snapshot = await session.snapshot()
                 guard self.host.session === session else { return self.fail(failure) }
+                self.host.eq.presetLoaded()
                 self.host.eq.adopt(preset, snapshot: snapshot)
                 self.activeIndex = index
                 self.publish()
@@ -145,8 +147,14 @@ package final class PresetSlotsModel {
                 let note = self.host.eqHost.takeAnnouncement()
                 self.host.notify(.success, note.map { message + " " + $0 } ?? message)
                 await self.host.refreshStatus()
+            } catch QxSessionError.emptySlot(let empty) {
+                self.host.eq.presetRefused()
+                self.host.eq.reloadFromDevice()
+                self.host.notify(.failure, QxSessionError.emptySlot(empty).description)
+                await self.host.refreshStatus()
             } catch {
                 DebugLog.shared.log("preset load failed: \(QudelixCLI.describe(error))")
+                self.host.eq.presetLoaded()
                 self.host.eq.reloadFromDevice()
                 self.fail(failure)
             }

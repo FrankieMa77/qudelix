@@ -8,6 +8,7 @@ enum QxSessionError: Error, CustomStringConvertible, Equatable {
     case linkClosed
     case linkUnusable(String)
     case deviceBusy(String)
+    case emptySlot(Int)
 
     var description: String {
         switch self {
@@ -23,6 +24,8 @@ enum QxSessionError: Error, CustomStringConvertible, Equatable {
             return reason
         case .deviceBusy(let text):
             return text
+        case .emptySlot(let index):
+            return "Slot \(index + 1) is empty on the 5K. Nothing was loaded."
         }
     }
 }
@@ -185,6 +188,7 @@ final class QxSession {
 
     static let linkStopWait: TimeInterval = 2
     static let loadSettleNanoseconds: UInt64 = 150_000_000
+    static let loadAnswerWait: TimeInterval = 2
 
     var isConnected: Bool { link.isConnected }
 
@@ -427,25 +431,42 @@ final class QxSession {
 
     @discardableResult
     func loadPreset(index: Int, recording: Bool = true) async throws -> QxUserEqPreset {
-        try await perform {
+        let previous = try await perform { () -> Int? in
             try self.checkSlot(index)
             if recording {
                 self.recordEqHistory(
                     "load " + QxFormat.presetLabel(index, self.presetNames[index]))
             }
             self.assembler.reset()
+            let previous = self.state.eqPresetIdx
             try self.transmit(.loadEqPreset, [UInt8(index)])
             self.state.eqPresetIdx = index
+            return previous
         }
         if link.kind == .bluetooth {
             try? await Task.sleep(nanoseconds: Self.loadSettleNanoseconds)
         }
+        try await confirmLoad(index, previous: previous)
         let preset = try await readPreset()
         await read {
             ActiveSlotFile.record(slot: index, group: self.eqGroup, preset: preset,
                                   identity: self.deviceIdentity)
         }
         return preset
+    }
+
+    private func confirmLoad(_ index: Int, previous: Int?) async throws {
+        let start = try await perform { () -> Int in
+            let epoch = self.configEpoch
+            try self.transmit(.reqDevConfig, [QxConfigMask.sys2 | QxConfigMask.eq])
+            return epoch
+        }
+        try? await wait("the load answer", timeout: Self.loadAnswerWait) { self.configEpoch > start }
+        try await perform {
+            guard self.state.eqPresetIdx != index else { return }
+            self.state.eqPresetIdx = previous
+            throw QxSessionError.emptySlot(index)
+        }
     }
 
     func renamePreset(index: Int, name: String) async throws {
@@ -723,6 +744,7 @@ final class QxSession {
         snapshot.eqType = lastPresetIsPEQ.map { $0 ? "PEQ" : "GEQ" }
         snapshot.eqGroup = eqGroup
         snapshot.activePresetIndex = resolvedActiveSlot()
+        snapshot.slotIsForeign = slotIsForeign
         snapshot.activePresetName = snapshot.activePresetIndex.flatMap { presetNames[$0] }
         snapshot.sampleRate = state.sampleRateLabel
         snapshot.inputSource = state.inputSourceLabel
@@ -731,9 +753,14 @@ final class QxSession {
         return snapshot
     }
 
+    private var slotIsForeign: Bool {
+        state.eqPresetIdx.map { $0 != 255 && Self.slotIndex($0) == nil } ?? false
+    }
+
     private func resolvedActiveSlot() -> Int? {
         guard state.eqCfgGroup == Int(eqGroup.rawValue) else { return nil }
         if let slot = state.eqPresetIdx.flatMap(Self.slotIndex) { return slot }
+        if slotIsForeign { return nil }
         guard let preset = lastPreset, !lastPresetStale else { return nil }
         return ActiveSlotFile.slot(matching: preset, group: eqGroup, identity: deviceIdentity)
     }

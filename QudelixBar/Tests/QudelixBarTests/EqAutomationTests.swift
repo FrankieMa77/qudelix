@@ -315,6 +315,7 @@ final class EqAutomationTests: XCTestCase {
         c.clearSendTrace()
         ticks(a, 3)
         XCTAssertEqual(c.writeCount(), 0, "the loaded slot is not yet known")
+        rig.ingest([Wire.eqConfigOnly(group: 0, slot: 1)])
         let slot = DeviceRig.curve(gain: 1)
         rig.ingest(Wire.presetPackets(group: .user, bands: slot, preGain: 0))
         XCTAssertEqual(a.baseBands, slot)

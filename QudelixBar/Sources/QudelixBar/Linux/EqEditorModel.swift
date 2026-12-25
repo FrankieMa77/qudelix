@@ -107,11 +107,29 @@ package final class EqEditorModel {
         var curve: [QxEqBandValue]?
         var preGain: Double?
         var slotEdited = true
+        var sourceSlot: Int?
     }
 
     private var slotEdited = false
     private var wroteOnOurOwn = false
     private var savedSlot: Int?
+    private(set) var sourceSlot: Int?
+
+    private struct BeforeLoad {
+        var activeSlot: Int?
+        var memo: SourceMemo
+        var muted: [Int: QxFilter]
+        var undo: [EqHistoryEntry]
+        var undoMemos: [SourceMemo]
+        var redo: [EqHistoryEntry]
+        var redoMemos: [SourceMemo]
+        var wroteOnOurOwn: Bool
+        var savedSlot: Int?
+    }
+
+    private var pendingLoads: [BeforeLoad] = []
+    private var loadLanded = false
+    var loadPending: Bool { !pendingLoads.isEmpty }
     private var sessionStart: (bands: [QxEqBandValue], preGain: Double)?
 
     private enum WriteKey: Hashable {
@@ -289,6 +307,7 @@ package final class EqEditorModel {
 
     func savedToSlot(_ index: Int) {
         savedSlot = index
+        sourceSlot = index
         if activeSlot == index { slotEdited = false }
     }
 
@@ -313,6 +332,7 @@ package final class EqEditorModel {
         checkpoint(undoLabel, discrete: true)
         muted = [:]
         sourceName = name
+        sourceSlot = nil
         requested = file
         sourceCurve = nil
         sourcePreGain = nil
@@ -512,7 +532,7 @@ package final class EqEditorModel {
 
     private var currentMemo: SourceMemo {
         SourceMemo(name: sourceName, requested: requested, curve: sourceCurve, preGain: sourcePreGain,
-                   slotEdited: slotEdited)
+                   slotEdited: slotEdited, sourceSlot: sourceSlot)
     }
 
     private func restore(_ memo: SourceMemo) {
@@ -521,6 +541,7 @@ package final class EqEditorModel {
         sourceCurve = memo.curve
         sourcePreGain = memo.preGain
         slotEdited = memo.slotEdited
+        sourceSlot = memo.sourceSlot
     }
 
     package var curveMatchesSource: Bool {
@@ -832,6 +853,9 @@ package final class EqEditorModel {
         group = snapshot.eqGroup
         identity = snapshot.deviceIdentity
         activeSlot = snapshot.activePresetIndex
+        sourceSlot = snapshot.activePresetIndex
+        pendingLoads = []
+        loadLanded = false
         activeName = snapshot.activePresetName
         enabled = snapshot.eqEnabled ?? true
         isGraphic = snapshot.eqType == "GEQ"
@@ -857,6 +881,9 @@ package final class EqEditorModel {
 
     func sessionClosed() {
         wroteOnOurOwn = false
+        sourceSlot = nil
+        pendingLoads = []
+        loadLanded = false
         host.eqHost.endEqSession()
         host.eqHost.onBaseEvent?(.reset)
         flashHolds = 0
@@ -906,6 +933,7 @@ package final class EqEditorModel {
             changed = true
         }
         activeName = snapshot.activePresetName
+        if snapshot.slotIsForeign { sourceSlot = nil }
         let slotMoved = snapshot.activePresetIndex != activeSlot
         let groupMoved = snapshot.eqGroup != group
         if slotMoved || groupMoved {
@@ -915,10 +943,12 @@ package final class EqEditorModel {
                 if groupMoved {
                     group = snapshot.eqGroup
                     forgetSource()
+                    sourceSlot = nil
                     host.eqHost.onBaseEvent?(.group)
                 }
                 activeSlot = snapshot.activePresetIndex
                 if let index = activeSlot, !groupMoved {
+                    sourceSlot = index
                     slotEdited = false
                     wroteOnOurOwn = false
                     if index != savedSlot { host.eqHost.onBaseEvent?(.deviceSlot) }
@@ -985,6 +1015,10 @@ package final class EqEditorModel {
 
     func presetLoading(_ label: String, slot: Int) {
         let followed = host.eqHost.baseProvider?() != nil
+        pendingLoads.append(BeforeLoad(activeSlot: activeSlot, memo: currentMemo, muted: muted,
+                                       undo: undoStack, undoMemos: undoMemos,
+                                       redo: redoStack, redoMemos: redoMemos,
+                                       wroteOnOurOwn: wroteOnOurOwn, savedSlot: savedSlot))
         checkpoint("load " + label, discrete: true)
         slotEdited = false
         wroteOnOurOwn = followed
@@ -992,6 +1026,40 @@ package final class EqEditorModel {
         muted = [:]
         forgetSource()
         activeSlot = slot
+        sourceSlot = slot
+    }
+
+    func presetLoaded() {
+        guard loadPending else { return }
+        pendingLoads.removeFirst()
+        loadLanded = true
+        settleLoad()
+    }
+
+    func presetRefused() {
+        guard loadPending else { return }
+        let before = pendingLoads.removeFirst()
+        if pendingLoads.isEmpty {
+            activeSlot = before.activeSlot
+            restore(before.memo)
+            muted = before.muted
+            undoStack = before.undo
+            undoMemos = before.undoMemos
+            redoStack = before.redo
+            redoMemos = before.redoMemos
+            wroteOnOurOwn = before.wroteOnOurOwn
+            savedSlot = before.savedSlot
+            lastEditLabel = ""
+        } else {
+            pendingLoads[0] = before
+        }
+        settleLoad()
+        publish()
+    }
+
+    private func settleLoad() {
+        guard !loadPending, loadLanded else { return }
+        loadLanded = false
         host.eqHost.onBaseEvent?(.slotLoad)
     }
 

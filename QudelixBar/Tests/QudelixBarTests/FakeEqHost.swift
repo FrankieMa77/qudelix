@@ -72,6 +72,8 @@ final class FakeEqHost: EqAutomationHost, TuneHost {
 
     func flushEqSendsBlockingNow() { blockingFlushes += 1 }
 
+    var loadPending = false
+    func keptSessionResult() { onBaseEvent?(.kept) }
     func commitPendingSave() -> Bool { true }
 
     func announce(_ note: String) {}

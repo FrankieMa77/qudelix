@@ -288,8 +288,8 @@ enum QxPacket {
     }
 
     static func notifiedValue(_ data: [UInt8]) -> Int? {
-        if data.count >= 6 { return data[2..<5].allSatisfy { $0 == 0 } ? Int(data[5]) : nil }
-        return data.count >= 3 ? Int(data[2]) : nil
+        guard data.count >= 6 else { return data.count >= 3 ? Int(data[2]) : nil }
+        return data.dropFirst(2).prefix(4).reduce(0) { $0 << 8 | Int($1) }
     }
 
     static func dacFilterPayload(_ index: Int) -> [UInt8]? {

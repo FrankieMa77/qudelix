@@ -170,7 +170,7 @@ final class LinuxFixesTests: XCTestCase {
         link.deliver(.rspDevConfig, QxFixtures.eqConfig(presetIndex: 255, enabled: true, nameMask: 0))
         let before = await nextStateLine(&iterator)
         XCTAssertTrue(before.contains("preset=6"), before)
-        link.deliver(.notification, [129, 0, 255])
+        link.deliver(.notification, [129, 0, 0, 0, 0, 255])
         let notice = await iterator.next()
         XCTAssertEqual(notice, "no preset slot is active")
         link.deliver(.rspDevConfig, QxFixtures.eqConfig(presetIndex: 255, enabled: true, nameMask: 0))
@@ -186,7 +186,7 @@ final class LinuxFixesTests: XCTestCase {
         let session = try await connected(link)
         defer { session.close() }
         var iterator = session.notifications().makeAsyncIterator()
-        link.deliver(.notification, [129, 0, 255])
+        link.deliver(.notification, [129, 0, 0, 0, 0, 255])
         _ = await iterator.next()
         _ = try await session.readPreset()
         let line = await nextStateLine(&iterator)
@@ -199,7 +199,7 @@ final class LinuxFixesTests: XCTestCase {
         defer { session.close() }
         let before = try await session.readPreset()
         var iterator = session.notifications().makeAsyncIterator()
-        link.deliver(.notification, [129, 0, 255])
+        link.deliver(.notification, [129, 0, 0, 0, 0, 255])
         _ = await iterator.next()
         let snapshot = await session.snapshot()
         XCTAssertEqual(snapshot.eqType, "PEQ")

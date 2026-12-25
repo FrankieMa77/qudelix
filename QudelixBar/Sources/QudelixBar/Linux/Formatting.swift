@@ -64,6 +64,7 @@ package struct QxStatusSnapshot: Equatable {
     package var eqType: String?
     var eqGroup: QxEqGroup = .user
     package var activePresetIndex: Int?
+    var slotIsForeign = false
     package var activePresetName: String?
     package var sampleRate: String?
     package var inputSource: String?

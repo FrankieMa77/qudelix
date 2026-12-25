@@ -361,6 +361,7 @@ final class EqAutomation: ObservableObject {
     @discardableResult
     private func writeBaseBack(blocking: Bool = false) -> Bool {
         guard let base else { return true }
+        guard !controller.loadPending else { return false }
         if hasWritten {
             guard controller.canWriteNow, !controller.eqSettling else { return false }
             controller.writeFollowed(bands: base, preGain: baseGain,
@@ -434,7 +435,7 @@ final class EqAutomation: ObservableObject {
             yieldToPick()
             guard wantsFollow else { return }
             awaitSlot(fromDevice: event == .deviceSlot)
-        case .fit, .cleared, .undoRedo:
+        case .fit, .cleared, .undoRedo, .kept:
             yieldToPick()
             adoptLive()
         case .headphoneFit, .restore:
@@ -538,7 +539,7 @@ final class EqAutomation: ObservableObject {
     }
 
     private func handleReadback(_ bands: [QxEqBandValue], _ preGain: Double) {
-        guard !suspended, base != nil || awaitingReadback else { return }
+        guard !suspended, !controller.loadPending, base != nil || awaitingReadback else { return }
         if isFromBeforeTheLoad(bands, preGain) {
             slotLoad?.held = Written(bands: bands, preGain: preGain, at: Date())
             return
@@ -611,6 +612,7 @@ final class EqAutomation: ObservableObject {
     }
 
     private func followTick() {
+        guard !controller.loadPending else { return }
         guard wantsFollow else {
             setWaiting(nil)
             forgetSlotLoad()

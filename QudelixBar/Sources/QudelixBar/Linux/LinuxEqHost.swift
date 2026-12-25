@@ -70,6 +70,10 @@ final class LinuxEqHost: EqAutomationHost, TuneHost {
         (inputSource?.hasPrefix("HFP") ?? false) || app.state.status?.sampleRate == "16 kHz"
     }
 
+    var loadPending: Bool { app.eq.loadPending }
+
+    func keptSessionResult() { onBaseEvent?(.kept) }
+
     func beginEqSession() {
         guard !app.eq.sessionActive else { return }
         app.parkSaveForSession()

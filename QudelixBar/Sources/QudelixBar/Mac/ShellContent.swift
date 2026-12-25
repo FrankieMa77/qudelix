@@ -55,6 +55,7 @@ struct ShellFacts {
     var matchesSource = false
     var appliedName: String?
     var activeSlot: Int?
+    var sourceSlot: Int?
     var activeLabel: String?
     var hijack: Hijack?
     var summary: String?
@@ -72,6 +73,7 @@ struct ShellFacts {
         matchesSource = controller.curveMatchesSource
         appliedName = controller.currentSourceName
         activeSlot = controller.activePreset
+        sourceSlot = controller.sourceSlot
         activeLabel = controller.activePreset.map { controller.presetLabel($0) }
         summary = controller.lastImportSummary
         bandCount = controller.bandCount
@@ -233,13 +235,17 @@ struct StripContent: Equatable {
             return StripContent(headline: name, line: "Auto-fit is paused", actions: [.resume], opensMenu: true)
         }
         if facts.matchesSource, let applied = facts.appliedName, applied != facts.activeLabel {
-            let line = facts.activeSlot.map { "Not saved to slot \($0 + 1)" } ?? "Not saved to a slot"
+            let line = facts.sourceSlot.map { "Not saved to slot \($0 + 1)" } ?? "Not saved to a slot"
             return StripContent(headline: applied, line: line,
-                                actions: facts.activeSlot == nil ? [.save] : [.update, .save], opensMenu: true)
+                                actions: facts.sourceSlot == nil ? [.save] : [.update, .save], opensMenu: true)
         }
         if let slot = facts.activeSlot {
-            return StripContent(headline: name, line: "Slot \(slot + 1) selected", actions: [.update, .save],
-                                opensMenu: true)
+            return StripContent(headline: name, line: "Slot \(slot + 1) selected",
+                                actions: facts.sourceSlot == nil ? [.save] : [.update, .save], opensMenu: true)
+        }
+        if let slot = facts.sourceSlot {
+            return StripContent(headline: "Your curve", line: "Not saved to slot \(slot + 1)",
+                                actions: [.update, .save], opensMenu: true)
         }
         return StripContent(headline: "Your curve", line: "Not saved to a slot", actions: [.save], opensMenu: true)
     }

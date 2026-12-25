@@ -89,11 +89,11 @@ struct ShellStrip: View {
         switch action {
         case .update:
             BlockButton("Update", .plain, height: 18) {
-                guard let active = controller.activePreset else { return }
-                controller.savePreset(active)
+                guard let slot = controller.sourceSlot else { return }
+                controller.savePreset(slot)
             }
             .fixedSize()
-            .disabled(controller.activePreset == nil || !writable || following)
+            .disabled(controller.sourceSlot == nil || !writable || following)
             .help(updateHelp)
         case .save:
             SlotMenu(title: "Save to slot\u{2026}", kind: .plain, height: 18) { slot in
@@ -118,7 +118,7 @@ struct ShellStrip: View {
 
     private var updateHelp: Text {
         if let busy = controller.eqControlsHelp { return Text(verbatim: busy) }
-        guard let active = controller.activePreset else {
+        guard let active = controller.sourceSlot else {
             return Text("No slot is active \u{2014} load or save one first.")
         }
         return Text(verbatim: "Overwrite " + controller.presetLabel(active)

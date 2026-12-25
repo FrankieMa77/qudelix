@@ -139,6 +139,7 @@ final class ControllerConfirmedChecksTests: XCTestCase {
         let rig = await settled(slot: 3)
         let c = rig.controller
         XCTAssertTrue(c.loadPreset(5))
+        rig.ingest([Wire.eqConfigOnly(group: 0, slot: 5)])
         let asked = c.sendTrace.filter { $0.contains("reqEqPreset") }.count
         XCTAssertEqual(asked, 1, "the load's own refresh")
 

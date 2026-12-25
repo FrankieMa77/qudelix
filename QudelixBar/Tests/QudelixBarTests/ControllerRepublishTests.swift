@@ -20,7 +20,7 @@ final class ControllerRepublishTests: XCTestCase {
                 [QxConfigMask.vol] + Wire.volumeBlock(volume: -10.5, limit: limit,
                                                       trimLeft: -2, trimRight: -4))),
             ("slot notification", Wire.presetChanged(group: 0, slot: 3)),
-            ("eq enable notification", Wire.notification([130, 0, 1])),
+            ("eq enable notification", Wire.notification([130, 0, 0, 0, 0, 1])),
             ("device status reply", Wire.packet(.rspDevStatus,
                 [QxStatusMask.power | QxStatusMask.vol] + Wire.powerBlock(percent: 70)
                 + Wire.volumeBlock(volume: -10.5, limit: limit, trimLeft: -2, trimRight: -4)
@@ -79,7 +79,7 @@ final class ControllerRepublishTests: XCTestCase {
 
         c.debugIngest(Wire.presetChanged(group: 0, slot: 7))
         XCTAssertEqual(c.activePreset, 7)
-        c.debugIngest(Wire.notification([130, 0, 0]))
+        c.debugIngest(Wire.notification([130, 0, 0, 0, 0, 0]))
         XCTAssertFalse(c.eqEnabled)
         sub.cancel()
     }

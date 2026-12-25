@@ -167,7 +167,7 @@ enum Wire {
     }
 
     static func presetChanged(group: UInt8, slot: Int) -> [UInt8] {
-        notification([129, group, UInt8(slot)])
+        notification([129, group, 0, 0, 0, UInt8(slot)])
     }
 }
 

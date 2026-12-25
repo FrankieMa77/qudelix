@@ -373,11 +373,6 @@ final class ToneTestModel {
 
     func applySuggestion() -> Bool {
         guard verdict == .usable, phase == .finished else { return false }
-        if app?.eq.following == true {
-            note = "Auto-fit or Auto-trim is moving the gains \u{2014} press Keep, or turn them off, first."
-            notify()
-            return false
-        }
         host.setEqEnabled(true, persistToFlash: true)
         host.beginUndoStep("hearing correction")
         let points = suggestion.filter(\.measured)
@@ -388,12 +383,17 @@ final class ToneTestModel {
             notify()
             return false
         }
+        if let base = host.baseProvider?() {
+            host.writeFollowed(bands: base.bands, preGain: base.preGain,
+                               persistToFlash: false, recordUndo: false)
+        }
         let live = host.bands
         for index in 0..<min(host.bandCount, live.count) where live[index].filter.rendersGain {
             var band = live[index]
             band.gain = min(max(ToneTestMath.gain(at: Double(band.freq), from: points), -12), 12)
             host.updateBand(index, band, persistToFlash: true, recordUndo: false, force: false)
         }
+        host.keptSessionResult()
         phase = .idle
         notify()
         return true

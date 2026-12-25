@@ -113,7 +113,7 @@ final class EqTestDevice {
 
     func notifyPreset(slot: Int) {
         slotIndex = slot
-        link.deliver(.notification, [129, group.rawValue, UInt8(slot)])
+        link.deliver(.notification, [129, group.rawValue, 0, 0, 0, UInt8(slot)])
     }
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 enum EqBaseEvent: Equatable {
-    case slotLoad, deviceSlot, fit, headphoneFit, cleared, group, restore, undoRedo, reset
+    case slotLoad, deviceSlot, fit, headphoneFit, cleared, group, restore, undoRedo, kept, reset
 }
 
 @MainActor
@@ -11,6 +11,7 @@ protocol EqAutomationHost: AnyObject {
     var canWriteNow: Bool { get }
     var canEditEqNow: Bool { get }
     var eqSettling: Bool { get }
+    var loadPending: Bool { get }
     var eqEnabled: Bool { get }
     var eqReadBack: Bool { get }
     var eqRestoreDecided: Bool { get }
@@ -50,6 +51,7 @@ protocol TuneHost: AnyObject {
     var isOnVoiceLink: Bool { get }
     var eqGroup: QxEqGroup { get }
     var eqEnabled: Bool { get }
+    var eqSettling: Bool { get }
     var bands: [QxEqBandValue] { get }
     var bandCount: Int { get }
     var preGain: Double { get }
@@ -60,6 +62,7 @@ protocol TuneHost: AnyObject {
     func setByEarSessionActive(_ active: Bool)
     func beginEqSession()
     func beginUndoStep(_ label: String)
+    func keptSessionResult()
     func setPreGain(_ db: Double, persistToFlash: Bool, recordUndo: Bool, force: Bool)
     func updateBand(_ index: Int, _ value: QxEqBandValue,
                     persistToFlash: Bool, recordUndo: Bool, force: Bool)

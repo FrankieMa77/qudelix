@@ -145,8 +145,11 @@ final class ABTuner: ObservableObject {
         return EQHeadroom.clamp(min(userPreGain, -max(0, peak)))
     }
 
+    nonisolated static let busyNote = "The 5K is busy \u{2014} try again in a moment."
+
     func start(_ c: TuneHost, chance: Chance = .real) {
         guard Self.blocker(c) == nil, phase == .idle else { return }
+        guard !c.eqSettling else { note = Self.busyNote; return }
 
         note = nil
         self.chance = chance
@@ -321,6 +324,7 @@ final class ABTuner: ObservableObject {
         c.setPreGain(Self.safePreGain(for: resultBands, notAbove: baselinePreGain),
                      persistToFlash: true, recordUndo: false, force: true)
         endSession(c)
+        c.keptSessionResult()
     }
 
     func discardResult(_ c: TuneHost) {

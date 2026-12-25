@@ -192,9 +192,12 @@ extension QxFixtures {
                               eqEnabled: Bool = true,
                               kind: QxLinkKind = .usb) -> FakeLink {
         let link = FakeLink(kind: kind)
+        var slot = presetIndex
         link.onSend = { [weak link] cmd, data in
             guard let link else { return }
             switch cmd {
+            case .loadEqPreset:
+                slot = Int(data.first ?? 255)
             case .reqInitData:
                 link.deliver(.rspInitData, initData)
             case .reqDevStatus:
@@ -202,7 +205,7 @@ extension QxFixtures {
             case .reqDevConfig:
                 if data.first == (QxConfigMask.sys2 | QxConfigMask.eq) {
                     link.deliver(.rspDevConfig,
-                                 QxFixtures.eqConfig(presetIndex: presetIndex,
+                                 QxFixtures.eqConfig(presetIndex: slot,
                                                      enabled: eqEnabled,
                                                      nameMask: nameMask))
                 } else {
@@ -706,7 +709,7 @@ final class QxSessionTests: XCTestCase {
         let stream = session.notifications()
         var iterator = stream.makeAsyncIterator()
         try await Task.sleep(nanoseconds: 50_000_000)
-        link.deliver(.notification, [129, 0, 6])
+        link.deliver(.notification, [129, 0, 0, 0, 0, 6])
         let line = await iterator.next()
         XCTAssertEqual(line, "preset 7 is now active")
     }
