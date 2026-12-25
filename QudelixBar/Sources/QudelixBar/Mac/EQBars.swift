@@ -45,7 +45,8 @@ struct EQPreGainRow: View {
                       value: Binding(get: { controller.preGain },
                                      set: { controller.setPreGain($0) }),
                       range: EQHeadroom.range, step: 0.5, origin: 0,
-                      format: { DisplayFormat.accessibleDecibels($0) })
+                      format: { DisplayFormat.accessibleDecibels($0) },
+                      onEditing: { controller.holdUndoStep($0) })
                 .frame(height: 24)
                 .disabled(automation.following || controller.byEarSessionActive)
                 .help(help)

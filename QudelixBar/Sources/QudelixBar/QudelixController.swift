@@ -304,6 +304,8 @@ final class QudelixController: ObservableObject {
     private var suppressUndo = false
     private var lastEditLabel = ""
     private var lastEditAt = Date.distantPast
+    private var undoHeldSince: Date?
+    private static let undoBurst: TimeInterval = 0.7
 
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
@@ -322,8 +324,9 @@ final class QudelixController: ObservableObject {
         guard !suppressUndo else { return }
         defer { noteUserEdit() }
         let now = Date()
+        let held = undoHeldSince.map { lastEditAt >= $0.addingTimeInterval(-Self.undoBurst) } ?? false
         let continuing = !discrete && label == lastEditLabel
-            && now.timeIntervalSince(lastEditAt) < 0.7
+            && (held || now.timeIntervalSince(lastEditAt) < Self.undoBurst)
         lastEditLabel = label
         lastEditAt = now
         guard !continuing else { return }
@@ -340,7 +343,14 @@ final class QudelixController: ObservableObject {
 
     func beginUndoStep(_ label: String) { checkpoint(label, discrete: true) }
 
-    func holdUndoStep(_ held: Bool) {}
+    func holdUndoStep(_ held: Bool) {
+        if held {
+            if undoHeldSince == nil { undoHeldSince = Date() }
+        } else if undoHeldSince != nil {
+            undoHeldSince = nil
+            lastEditLabel = ""
+        }
+    }
 
     private func noteUserEdit() {
         guard !byEarSessionActive else { return }
@@ -833,6 +843,7 @@ final class QudelixController: ObservableObject {
         saveAllWork?.cancel()
         undoStack.removeAll()
         redoStack.removeAll()
+        undoHeldSince = nil
         preGainRepaired = false
         compatibility = .checking
         receivingReports = false

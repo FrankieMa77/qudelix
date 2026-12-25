@@ -253,6 +253,24 @@ final class WriteContract {
         check("drag \(name)", up.isEmpty, "the release sent \(up)")
     }
 
+    private func oneStep(_ name: String, _ window: (Hand, QudelixController), by move: CGSize) {
+        let (hand, controller) = window
+        hand.wait(0.8)
+        let bands = controller.bands
+        let preGain = controller.preGain
+        let steps = controller.undoStack.count
+        var moved = false
+        check("one step for \(name)", hand.hold(name), "no such control")
+        hand.move(move.width, move.height)
+        hand.wait(0.8)
+        moved = controller.bands != bands || controller.preGain != preGain
+        hand.move(move.width, move.height)
+        hand.release()
+        check("one step for \(name)", moved, "the drag changed nothing")
+        check("one step for \(name)", controller.undoStack.count == steps + 1,
+              "a drag with a pause made \(controller.undoStack.count - steps) steps")
+    }
+
     private func type(_ text: String, into name: String, _ window: (Hand, QudelixController), sends wanted: [String]) {
         var typed = false
         let got = sent(window.1) { typed = window.0.type(text, into: name) }
@@ -315,11 +333,14 @@ final class WriteContract {
         let faders = open(.equalizer, 0)
         slide("Band 5 at 500 Hz", faders, sends: "coalesced:setEqBandParam")
         slide("Pre-gain in decibels", faders, sends: "coalesced:setEqPreGain", each: 2)
+        oneStep("Band 3 at 125 Hz", faders, by: CGSize(width: 0, height: -9))
+        oneStep("Pre-gain in decibels", faders, by: CGSize(width: -9, height: 0))
         graph(faders)
         faders.0.close()
 
         let table = open(.equalizer, 1)
         slide("Band 5 gain in decibels", table, sends: "coalesced:setEqBandParam")
+        oneStep("Band 3 gain in decibels", table, by: CGSize(width: -6, height: 0))
         type("300", into: "Band 5 frequency in hertz", table, sends: ["coalesced:setEqBandParam"])
         check("typed frequency", table.1.bands[4].freq == 300, "\(table.1.bands[4].freq)")
         type("300", into: "Band 5 frequency in hertz", table, sends: [])

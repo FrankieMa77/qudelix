@@ -34,7 +34,11 @@ struct EqualizerPane: View {
         }
         .frame(width: Metric.width, height: Metric.pane, alignment: .top)
         .slotOverwriteConfirmation($confirmingSave)
-        .onDisappear { editing = nil }
+        .onChange(of: editing) { controller.holdUndoStep(editing != nil) }
+        .onDisappear {
+            editing = nil
+            controller.holdUndoStep(false)
+        }
     }
 
     @ViewBuilder
