@@ -2,68 +2,103 @@ import AppKit
 import SwiftUI
 
 struct AboutView: View {
-    @State private var updateResult: UpdateCheck.Result?
-    @State private var checking = false
+    @EnvironmentObject private var controller: QudelixController
+    @EnvironmentObject private var micGuard: A2dpGuard
+    @EnvironmentObject private var form: DeviceForm
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(Self.appName)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(verbatim: Self.versionLine)
-                    .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                Spacer()
+            microphone
+            if controller.hasPinnedBluetoothDevice {
+                bluetooth
             }
-
-            Text("An unofficial menu bar companion for the Qudelix 5K. Not "
-                 + "affiliated with, endorsed by, or supported by Qudelix, Inc.")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Divider()
-
-            licenceRow
-            row("Source", Self.repoDisplay, url: Self.repoURL)
-            updateRow
+            about
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var updateRow: some View {
-        HStack(spacing: 6) {
-            Text("Updates")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-            Spacer()
-            if checking {
-                ProgressView().controlSize(.small)
-            } else if let result = updateResult {
+    private var microphone: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SectionHeader(title: "Microphone guard")
+            BlockMenu(title: "Microphone guard", value: micGuard.mode.label, fills: true) {
+                ForEach(A2dpGuard.Mode.allCases) { mode in
+                    Toggle(isOn: Binding(get: { micGuard.mode == mode },
+                                         set: { if $0 { micGuard.setMode(mode) } })) {
+                        Text(verbatim: mode.label)
+                    }
+                }
+            }
+            note("When something takes over your headphones' microphone, "
+                 + "Bluetooth playback drops to voice quality — this can "
+                 + "leave it alone, warn you, or put the Mac's built-in "
+                 + "microphone back.")
+        }
+    }
+
+    private var bluetooth: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SectionHeader(title: "Bluetooth")
+            BlockButton("Forget the remembered Bluetooth device") {
+                controller.forgetBluetoothDevice()
+            }
+            .help("Forget the remembered Bluetooth device and look for another")
+        }
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SectionHeader(title: "About", trailing: Self.appName)
+            Text(verbatim: "Version \(Self.versionLine)")
+                .font(Face.caption)
+                .foregroundStyle(Tone.text)
+                .textSelection(.enabled)
+            note("An unofficial menu bar companion for the Qudelix 5K. Not "
+                 + "affiliated with, endorsed by, or supported by Qudelix, Inc.")
+            row("Licence") {
+                Text(verbatim: "MIT · \(Self.copyrightYear)")
+                    .font(Face.caption)
+                link(Self.siteDisplay, url: Self.siteURL)
+            }
+            row("Source") {
+                link(Self.repoDisplay, url: Self.repoURL)
+            }
+            updates
+        }
+    }
+
+    private var updates: some View {
+        row("Updates") {
+            if let result = form.updateResult, !form.checking {
                 Text(verbatim: UpdateCheck.summary(result))
-                    .font(.system(size: 10))
-                    .foregroundStyle(isNewer(result) ? AnyShapeStyle(Color.accentColor)
-                                                     : AnyShapeStyle(.secondary))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .font(Face.caption)
+                    .foregroundStyle(Tone.text)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 if isNewer(result), let url = UpdateCheck.releasesURL {
-                    linkButton("Get it", url: url)
+                    link("Get it", url: url)
                 }
             }
-            Button(updateResult == nil ? "Check" : "Again") {
-                Task {
-                    checking = true
-                    defer { checking = false }
-                    updateResult = await UpdateCheck.run(current: Self.rawVersion)
+            Spacer(minLength: 0)
+            if form.checking {
+                BusyMark()
+                Text(verbatim: "Checking")
+                    .font(Face.caption)
+                    .foregroundStyle(Tone.muted)
+            } else {
+                BlockButton(form.updateResult == nil ? "Check" : "Again", height: 22) {
+                    Task { await check() }
                 }
+                .fixedSize()
             }
-            .buttonStyle(.link)
-            .font(.system(size: 10))
-            .disabled(checking)
         }
         .help("Asks the release list once, when you press it. Nothing is sent "
               + "but the request itself, and nothing is downloaded or installed.")
+    }
+
+    private func check() async {
+        form.checking = true
+        defer { form.checking = false }
+        form.updateResult = await UpdateCheck.run(current: Self.rawVersion)
     }
 
     private func isNewer(_ result: UpdateCheck.Result) -> Bool {
@@ -71,42 +106,36 @@ struct AboutView: View {
         return false
     }
 
-    private var licenceRow: some View {
-        HStack(spacing: 0) {
-            Text("Licence")
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(verbatim: "MIT · \(Self.copyrightYear) ")
-                .font(.system(size: 10))
-            linkButton(Self.siteDisplay, url: Self.siteURL)
+    private func row(_ label: String, @ViewBuilder content: () -> some View) -> some View {
+        HStack(spacing: 10) {
+            Text(verbatim: label.uppercased())
+                .font(Face.label)
+                .foregroundStyle(Tone.muted)
+                .frame(width: 112, alignment: .leading)
+                .accessibilityLabel(Text(verbatim: label))
+            content()
         }
+        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
     }
 
-    private func linkButton(_ label: String, url: URL?) -> some View {
-        Group {
-            if let url {
-                Button {
-                    NSApp.activate(ignoringOtherApps: true)
-                    NSWorkspace.shared.open(url)
-                } label: {
-                    Text(verbatim: label).font(.system(size: 10))
-                }
-                .buttonStyle(.link)
-            } else {
-                Text(verbatim: label).font(.system(size: 10))
+    @ViewBuilder
+    private func link(_ label: String, url: URL?) -> some View {
+        if let url {
+            BlockButton(label, .plain, height: 22) {
+                NSApp.activate(ignoringOtherApps: true)
+                NSWorkspace.shared.open(url)
             }
+            .fixedSize()
+        } else {
+            Text(verbatim: label).font(Face.caption)
         }
     }
 
-    private func row(_ label: String, _ value: String, url: URL? = nil) -> some View {
-        HStack(spacing: 6) {
-            Text(label)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-            Spacer()
-            linkButton(value, url: url)
-        }
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(Face.note)
+            .foregroundStyle(Tone.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private static func info(_ key: String) -> String? {

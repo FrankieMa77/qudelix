@@ -6,11 +6,12 @@ struct DevicePane: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Segment("Device section", selection: $part,
+            Segment("Device", selection: $part,
                     items: [(0, "On the 5K"), (1, "Battery"), (2, "This app")])
-            ScrollView { section }
+                .padding(.horizontal, Metric.margin)
+                .padding(.top, 12)
+            section
         }
-        .padding(14)
     }
 
     @ViewBuilder
@@ -18,16 +19,22 @@ struct DevicePane: View {
         switch part {
         case 1:
             BatteryHistoryView()
+                .padding(.horizontal, Metric.margin)
         case 2:
-            VStack(alignment: .leading, spacing: 10) {
-                AboutView()
-                DiagnosticsView()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    AboutView()
+                    DiagnosticsView()
+                }
+                .padding(.horizontal, Metric.margin)
+                .padding(.bottom, 12)
             }
         default:
             if controller.isReady {
-                VStack(alignment: .leading, spacing: 10) {
-                    UsbAudioRow()
+                ScrollView {
                     DeviceSettingsView()
+                        .padding(.horizontal, Metric.margin)
+                        .padding(.bottom, 8)
                 }
             } else {
                 DeviceAbsence()
