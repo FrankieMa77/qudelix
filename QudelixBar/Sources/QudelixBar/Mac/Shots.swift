@@ -16,7 +16,7 @@ extension Shot {
     @MainActor static var all: [Shot] { shell + eq + presets + find + tune + stage + device }
 }
 
-private struct SilentTransport: HTTPTransport {
+struct SilentTransport: HTTPTransport {
     func send(_ request: URLRequest, limit: Int) async throws -> Data {
         try await Task.sleep(for: .seconds(3600))
         throw URLError(.timedOut)
