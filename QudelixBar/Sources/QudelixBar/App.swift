@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var profileRulesLink: ProfileRulesLink?
     private var started = false
     private var lastDeviceOnCall: Bool?
+    private var keyMonitor: Any?
     private var terminationSource: DispatchSourceSignal?
 
     static func installTerminationHandler(into holder: inout DispatchSourceSignal?,
@@ -268,7 +269,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             if let applied = controller.lastImportSummary { parts.append(applied) }
             parts.append(contentsOf: result.warnings)
             controller.lastImportSummary = parts.joined(separator: " · ")
-            controller.requestPane(.importing)
             return true
         }
         w.headphoneSuggestions.popoverIsOpen = { [weak self] in
@@ -368,13 +368,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func popoverWillShow(_ notification: Notification) {
+        let screen = statusItem?.button?.window?.screen ?? NSScreen.main
+        if let visible = screen?.visibleFrame.height {
+            wiring?.metrics.fit(visibleHeight: visible)
+        }
         wiring?.stageState.setUIVisible(true)
         wiring?.headphoneSuggestions.uiShown()
+    }
+
+    func popoverDidShow(_ notification: Notification) {
+        removeKeyMonitor()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let used = MainActor.assumeIsolated { self?.usesKey(event) ?? false }
+            return used ? nil : event
+        }
+    }
+
+    private func usesKey(_ event: NSEvent) -> Bool {
+        guard let w = wiring, let window = popover?.contentViewController?.view.window,
+              event.window === window else { return false }
+        let key = PopoverKeys.key(event.charactersIgnoringModifiers ?? "", code: event.keyCode)
+        guard let action = PopoverKeys.action(isDown: true, key: key, modifiers: event.modifierFlags,
+                                              isTyping: window.firstResponder is NSText) else { return false }
+        return w.controller.stepEdit(redo: action == .redo, following: w.automation.following)
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
     }
 
     func popoverDidClose(_ notification: Notification) {
         closeEventTimestamp = NSApp.currentEvent?.timestamp ?? -1
         wiring?.stageState.setUIVisible(false)
+        removeKeyMonitor()
+        if wiring?.controller.lastImportSummary != nil {
+            wiring?.controller.lastImportSummary = nil
+        }
     }
 
     static func runFilePanel(_ panel: NSSavePanel,
