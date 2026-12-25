@@ -763,7 +763,6 @@ than there.
 - **The 5K's own settings, the battery graph and diagnostics have a tab**, and the
   battery graph opens with a click on the battery.
 - Undo and redo with ⌘Z and ⇧⌘Z on every tab.
-- Less processor time while the window is open.
 - New app and menu bar icons.
 
 ### 1.6.3 — 2026-11-10
