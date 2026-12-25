@@ -6,18 +6,14 @@ struct AIPresetSection: View {
     @EnvironmentObject var studio: AIPresetStudio
     @EnvironmentObject var profileRules: ProfileRules
 
-    @State private var expanded = false
-    @State private var kind: AIPresetKind = .correction
-    @State private var note = ""
+    @EnvironmentObject private var form: AIForm
+    @Environment(\.paneLink) private var link
+
     @State private var keyEntry = ""
-    @State private var enteringKey = false
     @State private var confirmingForget = false
-    @State private var keyPresent = false
-    @State private var refreshResearch = false
-    @State private var slotChoice: Int?
+    @State private var keyPresent: Bool?
 
     static let maxNote = AIPresetService.maxNoteLength
-    static let bodyHeight: CGFloat = 195
     static let applyLabel = "Apply"
     static let researchAgainLabel = "Research again"
     static let forgetKeyLabel = "Forget key"
@@ -34,6 +30,12 @@ struct AIPresetSection: View {
         "Your current EQ is a custom setting that isn\u{2019}t saved to a "
         + "slot \u{2014} applying this will replace it."
 
+    private var hasKey: Bool { keyPresent == true }
+
+    private var providerOpen: Binding<Bool> {
+        Binding(get: { form.providerOpen ?? (keyPresent == false) }, set: { form.providerOpen = $0 })
+    }
+
     private var headphoneName: String {
         library.headphoneName.trimmingCharacters(in: .whitespaces)
     }
@@ -43,144 +45,103 @@ struct AIPresetSection: View {
     private var named: Bool { headphoneName.count >= 2 }
 
     private var canGenerate: Bool {
-        named && !studio.busy && (keyPresent || !studio.needsKey(for: kind))
+        named && !studio.busy && (hasKey || !studio.needsKey(for: form.kind))
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
+        ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    providerRow
-                    keyRow
+                VStack(alignment: .leading, spacing: 8) {
+                    Fold(title: "Provider and key", summary: hasKey ? "Key saved" : "No key saved",
+                         isOpen: providerOpen) {
+                        providerAndKey
+                    }
                     headphoneRow
                     researchRow
-                    Divider().padding(.vertical, 1)
                     kindRow
                     noteRow
-                    generateRow
-                    if let draft = studio.draft { draftCard(draft) }
+                    generateRows
+                    if let draft = studio.draft { draftCard(draft, proxy: proxy) }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 2)
-                .padding(.top, 6)
+                .frame(width: Metric.content)
+                .padding(.bottom, Metric.gap)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxHeight: Self.bodyHeight)
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text("AI preset studio")
-                    .font(.system(size: 11, weight: .medium))
-                if studio.busy {
-                    ProgressView().controlSize(.mini)
-                    Button("Cancel") { studio.cancel() }
-                        .buttonStyle(.borderless)
-                        .font(.system(size: 9))
-                }
-            }
+            .scrollIndicators(.never)
         }
         .onAppear {
-            #if DEBUG
-            if studio.previewExpanded { expanded = true }
-            #endif
             refreshKeyPresence()
             studio.refreshDossierInfo(for: headphoneName)
         }
+        .onDisappear { keyEntry = "" }
         .onChange(of: studio.provider) {
             keyEntry = ""
-            enteringKey = false
+            form.enteringKey = false
             refreshKeyPresence()
         }
         .onChange(of: headphoneName) {
-            refreshResearch = false
-            slotChoice = nil
+            form.refreshResearch = false
+            form.slotChoice = nil
             studio.clearDraft()
             studio.refreshDossierInfo(for: headphoneName)
         }
         .onChange(of: controller.eqGroup) {
-            slotChoice = nil
+            form.slotChoice = nil
             studio.clearDraft()
         }
     }
 
-    private var providerRow: some View {
-        HStack(spacing: 6) {
-            Picker("", selection: $studio.provider) {
-                ForEach(AIProvider.allCases) { provider in
-                    Text(provider.label).tag(provider)
+    private var providerAndKey: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: Metric.gap) {
+                BlockMenu(title: "AI provider", value: studio.provider.label, height: Metric.row, fills: true,
+                          caps: false) {
+                    ForEach(AIProvider.allCases) { provider in
+                        Toggle(isOn: Binding(get: { studio.provider == provider },
+                                             set: { _ in studio.provider = provider })) {
+                            Text(verbatim: provider.label)
+                        }
+                    }
                 }
+                .frame(width: 130)
+                BlockField(title: "Model name", text: Binding(
+                    get: { studio.modelEntry(for: studio.provider) },
+                    set: { studio.setModel($0, for: studio.provider) }),
+                    prompt: studio.provider.defaultModel)
+                    .help("The model name at your provider — leave it empty to use the "
+                          + "default shown")
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .controlSize(.small)
-            .frame(width: 116)
-            .accessibilityLabel("AI provider")
-
-            TextField("", text: Binding(
-                get: { studio.modelEntry(for: studio.provider) },
-                set: { studio.setModel($0, for: studio.provider) }),
-                prompt: Text(verbatim: studio.provider.defaultModel))
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
-                .font(.system(size: 10))
-                .accessibilityLabel("Model name")
-                .help("The model name at your provider — leave it empty to use the "
-                      + "default shown")
-        }
-    }
-
-    @ViewBuilder
-    private var keyRow: some View {
-        VStack(alignment: .leading, spacing: 2) {
             keyControls
-            Text(Self.billingCaption)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
+            Text(verbatim: Self.billingCaption)
+                .font(Face.note)
+                .foregroundStyle(Tone.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 
-    @ViewBuilder
     private var keyControls: some View {
-        HStack(spacing: 6) {
-            if enteringKey {
-                SecureField("API key", text: $keyEntry)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .font(.system(size: 10))
-                    .onSubmit { saveKey() }
-                Button("Save", action: saveKey)
-                    .controlSize(.small)
-                    .font(.system(size: 10))
+        HStack(spacing: Metric.gap) {
+            if form.enteringKey {
+                BlockField(title: "API key", text: $keyEntry, prompt: "API key", secure: true, onSubmit: saveKey)
+                BlockButton("Save", height: Metric.row, action: saveKey)
                     .disabled(keyEntry.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Cancel") {
+                BlockButton("Cancel", height: Metric.row, spoken: "Cancel") {
                     keyEntry = ""
-                    enteringKey = false
+                    form.enteringKey = false
                 }
-                .controlSize(.mini)
-                .font(.system(size: 10))
             } else {
-                Image(systemName: keyPresent ? "key.fill" : "key")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(keyPresent ? "Key saved" : "No key saved")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                Text(verbatim: hasKey ? "Key saved" : "No key saved")
+                    .font(Face.caption)
+                    .foregroundStyle(Tone.secondary)
                 Spacer(minLength: 4)
-                Button(keyPresent ? "Replace key…" : "Set key…") {
+                BlockButton(hasKey ? "Replace key…" : "Set key…", height: Metric.row) {
                     keyEntry = ""
-                    enteringKey = true
+                    form.enteringKey = true
                 }
-                .controlSize(.small)
-                .font(.system(size: 10))
-                if keyPresent {
-                    Button(Self.forgetKeyLabel) { confirmingForget = true }
-                        .controlSize(.small)
-                        .font(.system(size: 10))
+                if hasKey {
+                    BlockButton(Self.forgetKeyLabel, height: Metric.row) { confirmingForget = true }
                 }
             }
         }
@@ -201,56 +162,57 @@ struct AIPresetSection: View {
         }
     }
 
+    private func label(_ title: String) -> some View {
+        Text(verbatim: title)
+            .font(Face.label)
+            .foregroundStyle(Tone.secondary)
+            .frame(width: 96, alignment: .leading)
+            .accessibilityHidden(true)
+    }
+
     private var headphoneRow: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "headphones")
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
+        HStack(spacing: 10) {
+            label("HEADPHONES")
             if named {
                 Text(verbatim: headphoneName)
-                    .font(.system(size: 10))
+                    .font(Face.body.weight(.semibold))
+                    .foregroundStyle(Tone.text)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
-                Text("Name your headphones in the Library above — the design is "
-                     + "made for a specific model.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(Color.cautionText)
+                Text("Name your headphones in the Library — the design is made for a specific model.")
+                    .font(Face.caption)
+                    .foregroundStyle(Tone.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
+            BlockButton("Change", .plain, height: 20, spoken: "Change headphones") { link.open(.presets, 1) }
         }
+        .frame(minHeight: Metric.row)
     }
 
-    @ViewBuilder
+    private var researchLine: (words: String, again: Bool) {
+        if studio.researchFallback {
+            return ("Research didn't come back — designed from general knowledge instead.", false)
+        }
+        if form.refreshResearch { return ("Will research this model again on the next generate.", false) }
+        if let info = studio.dossierInfo {
+            return ("Researched \(Self.shortDate(info.researchedAt)) · \(info.confidence) confidence", true)
+        }
+        return ("Will research this model on first generate.", false)
+    }
+
     private var researchRow: some View {
-        HStack(spacing: 6) {
-            if studio.researchFallback {
-                Text("Research didn't come back — designed from general knowledge "
-                     + "instead.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if refreshResearch {
-                Text("Will research this model again on the next generate.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-            } else if let info = studio.dossierInfo {
-                Text(verbatim: "Researched \(Self.shortDate(info.researchedAt)) · "
-                     + "\(info.confidence) confidence")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Button(Self.researchAgainLabel) { refreshResearch = true }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 9))
+        let line = researchLine
+        return HStack(spacing: Metric.gap) {
+            Text(verbatim: line.words)
+                .font(Face.caption)
+                .foregroundStyle(Tone.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if line.again {
+                BlockButton(Self.researchAgainLabel, .plain, height: 20) { form.refreshResearch = true }
                     .help("Research this headphone again on the next generate")
-            } else {
-                Text("Will research this model on first generate.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -267,205 +229,169 @@ struct AIPresetSection: View {
     }
 
     private var kindRow: some View {
-        HStack(spacing: 6) {
-            Menu {
-                Section("Character") {
-                    ForEach(AIPresetKind.character) { k in
-                        Button(k.label) { kind = k }
-                    }
-                }
-                Section("Targets") {
-                    ForEach(AIPresetKind.targets) { k in
-                        Button(k.label) { kind = k }
-                    }
-                }
-            } label: {
-                Text(kind.label).font(.system(size: 10))
+        HStack(spacing: 10) {
+            label("SOUND")
+            BlockMenu(title: "Kind of preset to design", value: form.kind.label, height: Metric.row, fills: true) {
+                Section("Character") { choices(AIPresetKind.character) }
+                Section("Targets") { choices(AIPresetKind.targets) }
             }
-            .menuStyle(.borderlessButton)
-            .controlSize(.small)
-            .frame(maxWidth: 170, alignment: .leading)
-            .accessibilityLabel("Kind of preset to design")
-
-            Spacer(minLength: 4)
-
-            Text("\(bandCount) bands")
-                .font(.system(size: 9).monospacedDigit())
-                .foregroundStyle(.secondary)
+            Text(verbatim: "\(bandCount) bands")
+                .font(Face.data)
+                .foregroundStyle(Tone.muted)
+                .fixedSize()
                 .help("The bank the device is in now. Switch it on the EQ pane.")
         }
     }
 
-    private var noteRow: some View {
-        TextField("", text: Binding(
-            get: { note },
-            set: { note = String($0.prefix(Self.maxNote)) }),
-            prompt: Text("Anything specific? e.g. less sibilance"))
-            .labelsHidden()
-            .textFieldStyle(.roundedBorder)
-            .controlSize(.small)
-            .font(.system(size: 10))
-            .accessibilityLabel("Note for the designer")
-    }
-
-    private var buttonLabel: String {
-        switch studio.phase {
-        case .researching: return "Researching…"
-        case .designing: return "Designing…"
-        case .idle: return studio.busy ? "Generating…" : "Generate"
+    private func choices(_ kinds: [AIPresetKind]) -> some View {
+        ForEach(kinds) { kind in
+            Toggle(isOn: Binding(get: { form.kind == kind }, set: { _ in form.kind = kind })) {
+                Text(verbatim: kind.label)
+            }
         }
     }
 
-    private var phaseCaption: String {
+    private var noteRow: some View {
+        BlockField(title: "Note for the designer", text: Binding(
+            get: { form.note },
+            set: { form.note = String($0.prefix(Self.maxNote)) }),
+            prompt: "Anything specific? e.g. less sibilance")
+    }
+
+    private var phaseWords: String {
         switch studio.phase {
         case .researching: return "Researching \(SafeText.scrubbed(headphoneName, limit: 24))…"
         case .designing: return "Designing preset…"
-        case .idle: return ""
+        case .idle: return "Generating…"
         }
     }
 
-    private var generateRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Button {
-                    let launched = studio.generate(kind: kind, bandCount: bandCount,
-                                                   headphoneName: headphoneName,
-                                                   note: note,
-                                                   refreshResearch: refreshResearch)
-                    if launched { refreshResearch = false }
-                } label: {
-                    Text(buttonLabel).font(.system(size: 11))
-                }
-                .controlSize(.small)
-                .disabled(!canGenerate)
-                if studio.busy {
-                    ProgressView().controlSize(.small)
-                    Text(verbatim: phaseCaption)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Button("Cancel") { studio.cancel() }
-                        .buttonStyle(.borderless)
-                        .font(.system(size: 9))
-                }
-                Spacer(minLength: 4)
-                if !named {
-                    Text("Name your headphones")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                } else if !keyPresent, studio.needsKey(for: kind) {
-                    Text("Save a key to start")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if !keyPresent, !studio.needsKey(for: kind) {
-                Text("Correction needs no key: it is taken from the published "
-                     + "measurement when this model has one.")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    private var blocker: String? {
+        if !named { return "Name your headphones" }
+        if !hasKey, studio.needsKey(for: form.kind) { return "Save a key to start" }
+        return nil
+    }
+
+    private var generateRows: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if let error = studio.errorText {
                 Text(verbatim: error)
-                    .font(.system(size: 10))
-                    .foregroundStyle(Color.cautionText)
+                    .font(Face.caption)
+                    .foregroundStyle(Tone.sealText)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if !hasKey, !studio.needsKey(for: form.kind) {
+                Text("Correction needs no key: it is taken from the published measurement when this model has one.")
+                    .font(Face.caption)
+                    .foregroundStyle(Tone.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if studio.busy {
+                HStack(spacing: Metric.gap) {
+                    BusyMark()
+                    Text(verbatim: phaseWords)
+                        .font(Face.caption)
+                        .foregroundStyle(Tone.secondary)
+                        .lineLimit(1)
+                }
+                BlockButton("Cancel", height: 40, fills: true) { studio.cancel() }
+            } else {
+                if let blocker {
+                    Text(verbatim: blocker)
+                        .font(Face.caption)
+                        .foregroundStyle(Tone.secondary)
+                }
+                BlockButton("Generate", .solid, height: 40, fills: true, action: generate)
+                    .disabled(!canGenerate)
             }
         }
     }
 
-    private func draftCard(_ draft: AIDraft) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: draft.name)
-                .font(.system(size: 11, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let context = studio.draftContext {
-                Text(verbatim: context.caption)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            if let rationale = draft.rationale {
-                Text(verbatim: rationale)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Text(verbatim: "Pre-gain " + DisplayFormat.decibels(draft.preGain)
-                                  + ", worked out here from the bands above.")
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-            if let note = draft.quantisationNote {
-                Text(verbatim: note)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if controller.activePreset == nil {
-                Text(Self.unsavedCurveWarning)
-                    .font(.system(size: 9))
-                    .foregroundStyle(Color.cautionText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 6) {
-                Button(Self.applyLabel) {
-                    studio.apply(draft, using: controller, group: controller.eqGroup)
-                }
-                .controlSize(.small)
-                .font(.system(size: 10))
-                .disabled(!controller.eqControlsEnabled || studio.applying)
-                if studio.applying { ProgressView().controlSize(.mini) }
-                Button("Save to library") { saveToLibrary(draft) }
-                    .controlSize(.small)
-                    .font(.system(size: 10))
-                Menu("Write to slot…") {
-                    ForEach(0..<QudelixController.presetCount, id: \.self) { i in
-                        Button {
-                            slotChoice = i
-                        } label: {
-                            Text(verbatim: "\(i + 1) · \(controller.presetLabel(i))")
-                        }
+    private func generate() {
+        let launched = studio.generate(kind: form.kind, bandCount: bandCount,
+                                       headphoneName: headphoneName,
+                                       note: form.note,
+                                       refreshResearch: form.refreshResearch)
+        if launched { form.refreshResearch = false }
+    }
+
+    private static let cardEnd = "draft-end"
+
+    private func draftCard(_ draft: AIDraft, proxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                InkThumbnail(bands: draft.bands).frame(width: 120, height: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: draft.name)
+                        .font(Face.value)
+                        .foregroundStyle(Tone.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if let context = studio.draftContext {
+                        Text(verbatim: context.caption)
+                            .font(Face.note)
+                            .foregroundStyle(Tone.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                 }
-                .menuStyle(.borderlessButton)
-                .controlSize(.small)
-                .font(.system(size: 10))
-                .frame(width: 92)
-                .disabled(!controller.eqControlsEnabled || studio.applying)
-                Spacer(minLength: 4)
-                Button {
-                    slotChoice = nil
-                    studio.clearDraft()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9))
-                        .accessibilityLabel("Discard this draft")
-                }
-                .buttonStyle(.borderless)
-                .help("Discard this draft")
+                Spacer(minLength: 0)
             }
-            if let slot = slotChoice {
+            if let rationale = draft.rationale {
+                line(rationale, Face.caption, Tone.secondary)
+            }
+            line("Pre-gain " + DisplayFormat.decibels(draft.preGain) + ", worked out here from the bands above.",
+                 Face.note, Tone.secondary)
+            if let note = draft.quantisationNote {
+                line(note, Face.note, Tone.secondary)
+            }
+            if controller.activePreset == nil {
+                NoteBlock(Self.unsavedCurveWarning)
+            }
+            line(studio.grounded
+                 ? "Grounded in a published measurement of this model."
+                 : "No measurement found for this model — designed from general knowledge.",
+                 Face.note, Tone.secondary)
+            cardButtons(draft)
+            if let slot = form.slotChoice {
                 overwriteRow(draft, slot: slot)
+                    .onAppear { proxy.scrollTo(Self.cardEnd, anchor: .bottom) }
             }
             if let message = studio.applyError {
-                Text(verbatim: message)
-                    .font(.system(size: 9))
-                    .foregroundStyle(Color.cautionText)
-                    .fixedSize(horizontal: false, vertical: true)
+                line(message, Face.caption, Tone.sealText)
             }
-            Text(studio.grounded
-                 ? "Grounded in a published measurement of this model."
-                 : "No measurement found for this model — designed from general "
-                    + "knowledge.")
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background { Rectangle().fill(Tone.panel) }
+        .id(Self.cardEnd)
+    }
+
+    private func line(_ text: String, _ font: Font, _ tone: Tone) -> some View {
+        Text(verbatim: text)
+            .font(font)
+            .foregroundStyle(tone)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func cardButtons(_ draft: AIDraft) -> some View {
+        let locked = !controller.eqControlsEnabled || studio.applying
+        return HStack(spacing: Metric.gap) {
+            BlockButton(Self.applyLabel, .solid) {
+                studio.apply(draft, using: controller, group: controller.eqGroup)
+            }
+            .disabled(locked)
+            if studio.applying { BusyMark() }
+            BlockButton("Save to library") { saveToLibrary(draft) }
+            SlotMenu(title: "Write to slot…") { form.slotChoice = $0 }
+                .disabled(locked)
+            Spacer(minLength: 0)
+            BlockButton("Discard", .plain, spoken: "Discard this draft") {
+                form.slotChoice = nil
+                studio.clearDraft()
+            }
+            .help("Discard this draft")
+        }
     }
 
     static func overwriteCopy(slot: Int, name: String?) -> String {
@@ -476,23 +402,11 @@ struct AIPresetSection: View {
     }
 
     private func overwriteRow(_ draft: AIDraft, slot: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: Self.overwriteCopy(slot: slot, name: controller.presetNames[slot]))
-                .font(.system(size: 9))
-                .foregroundStyle(Color.cautionText)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                Button("Overwrite slot \(slot + 1)") { writeToSlot(draft, slot: slot) }
-                    .controlSize(.mini)
-                    .font(.system(size: 10))
-                    .disabled(!controller.eqControlsEnabled)
-                Button("Cancel") { slotChoice = nil }
-                    .controlSize(.mini)
-                    .font(.system(size: 10))
-            }
+        NoteBlock(Self.overwriteCopy(slot: slot, name: controller.presetNames[slot])) {
+            BlockButton("Overwrite slot \(slot + 1)", height: 22) { writeToSlot(draft, slot: slot) }
+                .disabled(!controller.eqControlsEnabled)
+            BlockButton("Cancel", height: 22) { form.slotChoice = nil }
         }
-        .padding(6)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 5))
     }
 
     private func saveToLibrary(_ draft: AIDraft) {
@@ -506,7 +420,7 @@ struct AIPresetSection: View {
     }
 
     private func writeToSlot(_ draft: AIDraft, slot: Int) {
-        slotChoice = nil
+        form.slotChoice = nil
         guard studio.apply(draft, using: controller, group: controller.eqGroup) else {
             return
         }
@@ -518,7 +432,7 @@ struct AIPresetSection: View {
         guard !key.isEmpty else { return }
         studio.saveKey(key, for: studio.provider)
         keyEntry = ""
-        enteringKey = false
+        form.enteringKey = false
         refreshKeyPresence()
     }
 

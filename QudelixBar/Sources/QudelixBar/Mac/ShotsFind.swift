@@ -39,8 +39,9 @@ extension Shot {
         Shot(name: name, pane: .presets, part: 2, seed: seed)
     }
 
-    @MainActor private static func aiShot(_ name: String, _ seed: @escaping @MainActor (ShotRig) -> Void = { $0.researched() }) -> Shot {
-        Shot(name: name, pane: .presets, part: 3, seed: seed)
+    @MainActor private static func aiShot(_ name: String, scrolls: Bool = false,
+                                          _ seed: @escaping @MainActor (ShotRig) -> Void = { $0.researched() }) -> Shot {
+        Shot(name: name, pane: .presets, part: 3, scrolls: scrolls, seed: seed)
     }
 
     @MainActor static let find: [Shot] = [
@@ -63,7 +64,8 @@ extension Shot {
         },
         findShot("find-cutoff") { rig in
             rig.chosen()
-            rig.verdict(.lossy(cutoffKHz: 16))
+            rig.stage.previewSet(stage: StageSettings(), exposure: ShotRig.exposure(), currentDb: -18,
+                                 verdict: .lossy(cutoffKHz: 16))
             rig.forms.find.adjustOpen = true
             rig.forms.find.limitToSourceCutoff = true
         },
@@ -77,9 +79,16 @@ extension Shot {
         },
         findShot("find-applied") { rig in
             rig.chosen()
+            var file = ParametricEQFile()
+            file.preamp = -6.1
+            file.bands = ShotRig.bands
+            rig.controller.apply(file, named: ShotRig.candidate.title)
             rig.forms.find.lastPreference = PreferenceScore.Reading(score: 87, standardDeviation: 1.4,
                                                                     absoluteSlope: 0.2)
-            rig.controller.lastImportSummary = "Fitted to Alder AR-5 \u{00B7} Applied 10 band(s), pre-gain -6.1 dB"
+            rig.controller.lastImportSummary = "Alder AR-5 \u{00B7} oratory1990 \u{2192} fitted by the optimizer "
+                + "\u{00B7} Applied 10 band(s), pre-gain \u{2212}6.1 dB"
+            rig.forms.find.appliedID = ShotRig.candidate.id
+            rig.forms.find.appliedSummary = rig.controller.lastImportSummary
         },
         findShot("find-session") { rig in
             rig.chosen()
@@ -107,12 +116,12 @@ extension Shot {
         },
         aiShot("ai-busy") { $0.generate() },
         aiShot("ai-error") { $0.generate(refusing: true) },
-        aiShot("ai-draft") { $0.draft(grounded: true) },
-        aiShot("ai-draft-ungrounded") { rig in
+        aiShot("ai-draft", scrolls: true) { $0.draft(grounded: true) },
+        aiShot("ai-draft-ungrounded", scrolls: true) { rig in
             rig.draft(grounded: false)
             rig.controller.activePreset = nil
         },
-        aiShot("ai-draft-overwrite") { rig in
+        aiShot("ai-draft-overwrite", scrolls: true) { rig in
             rig.draft(grounded: true)
             rig.forms.ai.slotChoice = 2
         },

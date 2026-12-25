@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 @MainActor
@@ -16,10 +17,18 @@ final class FindForm: ObservableObject {
     @Published var adjustOpen = false
     @Published var applyGate = ImportApplyGate()
     @Published var lastPreference: PreferenceScore.Reading?
+    @Published var appliedID: String?
+    @Published var appliedSummary: String?
+
+    private var searches: AnyCancellable?
 
     init(autoEq: AutoEqIndex? = nil, optimizer: AutoEqService? = nil) {
         self.autoEq = autoEq ?? .shared
         self.optimizer = optimizer ?? .shared
+        searches = self.autoEq.$query.removeDuplicates().dropFirst().sink { [weak self] _ in
+            guard let self, self.chosen != nil else { return }
+            self.chosen = nil
+        }
     }
 }
 
