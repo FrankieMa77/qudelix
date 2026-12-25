@@ -139,6 +139,13 @@ enum SignalPath {
         }
     }
 
+    static func shown(_ state: String) -> String {
+        [("Soundstage inserted \u{2014} ", "Stage: "), (" active", ""), ("crossfeed (per band)", "banded crossfeed"),
+         ("impulse response", "impulse"), ("loudness compensation", "loudness"), ("true-peak limiter", "limiter"),
+         ("dynamic bass", "bass guard"), ("that rate isn't observable from here", "it can't be seen")]
+            .reduce(state) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
+
     static func perAppLabel(_ count: Int) -> String {
         "per-app EQ (\(count) app\(count == 1 ? "" : "s"))"
     }
@@ -285,7 +292,7 @@ struct SignalPathView: View {
     }
 
     private func rowView(_ row: SignalPath.Row) -> some View {
-        let tall = row.id == "app"
+        let tall = row.id == "app" || row.id == "mixer"
         return HStack(alignment: .top, spacing: 6) {
             mark(row.indicator)
                 .frame(width: 9, height: 9)
@@ -296,8 +303,9 @@ struct SignalPathView: View {
                 .lineLimit(1)
                 .frame(width: 90, alignment: .leading)
                 .padding(.top, 1)
-            Text(verbatim: row.state)
+            Text(verbatim: SignalPath.shown(row.state))
                 .font(Face.note)
+                .minimumScaleFactor(0.85)
                 .lineLimit(tall ? 2 : 1)
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: tall)

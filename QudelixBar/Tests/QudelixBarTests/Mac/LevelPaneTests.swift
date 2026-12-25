@@ -83,6 +83,31 @@ final class LevelPaneTests: XCTestCase {
         XCTAssertEqual(RevealOnOpen.top(from: 423, to: 1000, visible: 508, blocks: blocks), 423)
     }
 
+    func testTheMixerAndAppRowsFitTwoLines() {
+        var stage = StageSettings()
+        stage.enabled = true
+        stage.width = 140
+        stage.crossfeed = 25
+        stage.crossLowTrim = 0.5
+        stage.dialogue = 2
+        stage.room = 30
+        stage.balanceDb = 0.5
+        stage.loudness = true
+        stage.limiter = true
+        stage.bassGuard = true
+        let rows = SignalPath.rows(.init(engineRunning: true, mixerRateHz: 192_000,
+                                         mixerDeviceName: "Alder Desktop Speakers and Headphones",
+                                         engineMode: .insert, stage: stage, impulseActive: true, perAppCount: 12,
+                                         bassGuardActive: true))
+        for row in rows where row.id == "app" || row.id == "mixer" {
+            let font = NSFont.systemFont(ofSize: 11 * 0.85)
+            let height = (SignalPath.shown(row.state) as NSString).boundingRect(
+                with: CGSize(width: 305, height: CGFloat.greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+                attributes: [.font: font]).height
+            XCTAssertLessThanOrEqual(height, ceil(font.ascender - font.descender + font.leading) * 2 + 1, row.state)
+        }
+    }
+
     func testTheBassGuardReadingCarriesItsOwnCeiling() {
         XCTAssertEqual(LevelView.bassGuardReading(reduction: 1.6, boost: 6.4),
                        "\u{2212}1.6 of 6.4 dB")

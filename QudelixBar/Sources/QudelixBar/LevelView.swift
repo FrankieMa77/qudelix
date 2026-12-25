@@ -13,7 +13,7 @@ struct LevelView: View {
         + "and it can\u{2019}t be brought back."
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metric.gap) {
+        VStack(alignment: .leading, spacing: 6) {
             if let notice = stageState.settingsNotice { NoteBlock(notice) }
             if let failure = stageState.engineFailure { NoteBlock(failure.message) }
             LevelReadings(part: $part)
