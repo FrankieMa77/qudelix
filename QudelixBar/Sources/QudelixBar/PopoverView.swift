@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 
 extension QudelixController {
@@ -160,55 +159,6 @@ struct PaneHost: View {
             ScrollView { LevelView(part: $part).padding(14) }
         case .device:
             DevicePane(part: $part)
-        }
-    }
-}
-
-private final class HostWindowRef {
-    weak var window: NSWindow?
-}
-
-private struct HostWindowReader: NSViewRepresentable {
-    let host: HostWindowRef
-
-    func makeNSView(context: Context) -> NSView {
-        Anchor(host: host)
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {}
-
-    private final class Anchor: NSView {
-        let host: HostWindowRef
-        private var shown: AnyCancellable?
-
-        init(host: HostWindowRef) {
-            self.host = host
-            super.init(frame: .zero)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override func viewDidMoveToWindow() {
-            host.window = window
-            shown = nil
-            guard window != nil else { return }
-            shown = NotificationCenter.default.publisher(for: NSPopover.didShowNotification)
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self] note in
-                    guard let self,
-                          let popover = note.object as? NSPopover,
-                          popover.contentViewController?.view.window === self.window
-                    else { return }
-                    self.dropTextFocus()
-                }
-            dropTextFocus()
-        }
-
-        private func dropTextFocus() {
-            DispatchQueue.main.async { [weak self] in
-                guard let window = self?.window, window.firstResponder is NSText else { return }
-                window.makeFirstResponder(nil)
-            }
         }
     }
 }
