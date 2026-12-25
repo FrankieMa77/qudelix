@@ -97,7 +97,7 @@ struct EQInspector: View {
             ReadoutField(title: "Band \(index + 1) frequency", shown: hz.number, unit: hz.unit,
                          spoken: "\(hz.number) \(hz.unit)", entry: NumberEntry.formatFrequency(band.freq),
                          help: "Click to type, drag up or down to change",
-                         commit: { commit { $0.freq = Int($1) } },
+                         commit: { controller.typedCommit(index) { $0.freq = Int($1) } },
                          read: { typed, shown in
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseFrequency,
                                                  format: NumberEntry.formatFrequency).change.map(Double.init)
@@ -113,7 +113,7 @@ struct EQInspector: View {
             ReadoutField(title: "Band \(index + 1) gain", shown: gain, unit: "dB",
                          spoken: editsGain ? gain + " dB" : gain, entry: String(format: "%.1f", band.gain),
                          help: "Click to type, drag up or down to change",
-                         commit: { commit { $0.gain = EQBands.gain($1) } },
+                         commit: { controller.typedCommit(index) { $0.gain = EQBands.gain($1) } },
                          read: { typed, shown in
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseGain,
                                                  format: { String(format: "%.1f", $0) }).change
@@ -125,7 +125,7 @@ struct EQInspector: View {
             ReadoutField(title: "Band \(index + 1) Q", shown: NumberEntry.formatQ(band.q), unit: "Q",
                          spoken: NumberEntry.formatQ(band.q), entry: NumberEntry.formatQ(band.q),
                          help: "Width of the band. Higher is narrower.",
-                         commit: { commit { $0.q = EQBands.q($1) } },
+                         commit: { controller.typedCommit(index) { $0.q = EQBands.q($1) } },
                          read: { typed, shown in
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseQ,
                                                  format: NumberEntry.formatQ).change
@@ -134,12 +134,6 @@ struct EQInspector: View {
                          dragEnded: { editing = nil })
                 .frame(width: 92, alignment: .leading)
         }
-    }
-
-    private func commit(_ change: @escaping (inout QxEqBandValue, Double) -> Void) -> (Double) -> Void {
-        let caught = index
-        let controller = controller
-        return { value in controller.editBand(caught) { change(&$0, value) } }
     }
 
     private func drag(_ change: (inout QxEqBandValue) -> Void) {

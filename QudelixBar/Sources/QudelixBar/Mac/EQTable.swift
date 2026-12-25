@@ -82,7 +82,7 @@ struct EQTable: View {
             chip(i, band, muted: muted)
             type(i, band)
             EQTableField(title: "Band \(i + 1) frequency in hertz", shown: NumberEntry.formatFrequency(band.freq),
-                         commit: { commit(i) { $0.freq = Int($1) } },
+                         commit: { controller.typedCommit(i) { $0.freq = Int($1) } },
                          read: { typed, shown in
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseFrequency,
                                                  format: NumberEntry.formatFrequency).change.map(Double.init)
@@ -103,7 +103,7 @@ struct EQTable: View {
                 .frame(width: 36, alignment: .trailing)
                 .accessibilityHidden(true)
             EQTableField(title: "Band \(i + 1) Q", shown: NumberEntry.formatQ(band.q),
-                         commit: { commit(i) { $0.q = EQBands.q($1) } },
+                         commit: { controller.typedCommit(i) { $0.q = EQBands.q($1) } },
                          read: { typed, shown in
                              NumberEntry.resolve(typed: typed, shown: shown, parse: NumberEntry.parseQ,
                                                  format: NumberEntry.formatQ).change
@@ -159,11 +159,6 @@ struct EQTable: View {
         .disabled(band.filter == .bypass && !muted)
         .help(muted ? "Bring this band back — its gain hasn't changed"
                     : "Silence this band, keeping its gain")
-    }
-
-    private func commit(_ i: Int, _ change: @escaping (inout QxEqBandValue, Double) -> Void) -> (Double) -> Void {
-        let controller = controller
-        return { value in controller.editBand(i) { change(&$0, value) } }
     }
 
     private func begin(_ i: Int) {
