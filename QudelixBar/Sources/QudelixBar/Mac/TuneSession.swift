@@ -2,10 +2,8 @@ import SwiftUI
 
 @MainActor
 enum TunePairs {
-    static func compare(isCheck: Bool, macro: String, detail: String, done: Int) -> (title: String, detail: String) {
-        guard isCheck else { return (macro, detail) }
-        let stand = ABTuner.macros[max(done, 0) % ABTuner.macros.count]
-        return (stand.name, stand.detail)
+    static func compare(done: Int, total: Int) -> (title: String, detail: String) {
+        ("Compare", "pair \(min(done + 1, total)) of \(total)")
     }
 
     static func shape(isCheck: Bool, title: String, detail: String, done: Int) -> (title: String, detail: String) {
@@ -30,10 +28,9 @@ enum TunePairs {
 
 extension TuneView {
     var compareSession: some View {
-        let pair = TunePairs.compare(isCheck: tuner.isConsistencyCheck, macro: tuner.currentMacro,
-                                     detail: tuner.currentDetail, done: tuner.trialsDone)
+        let pair = TunePairs.compare(done: tuner.trialsDone, total: tuner.trialsTotal)
         return TuneComparison(title: pair.title, detail: pair.detail,
-                              region: TunePairs.region(for: pair.title),
+                              region: nil,
                               step: min(tuner.trialsDone + 1, tuner.trialsTotal), total: tuner.trialsTotal,
                               showingA: tuner.showingA,
                               toggle: { tuner.toggleSide(controller) },

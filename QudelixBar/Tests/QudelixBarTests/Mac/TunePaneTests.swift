@@ -113,14 +113,27 @@ final class TunePaneTests: XCTestCase {
         view.tuner.cancel(rig.controller)
     }
 
-    func testAPairOfTheSameSettingCarriesTheNameOfANormalPairAtEveryPosition() {
-        let names = ABTuner.macros.map(\.name)
-        for done in 0..<(ABTuner.rounds * ABTuner.trialsPerRound) {
-            let pair = TunePairs.compare(isCheck: true, macro: "Consistency check",
-                                         detail: "these two may be identical", done: done)
-            XCTAssertEqual(pair.title, names[done % names.count])
-            XCTAssertEqual(pair.detail, ABTuner.macros[done % names.count].detail)
+    func testNoPairOfAComparisonNamesWhatItChanges() {
+        let rig = DeviceRig()
+        let view = frame(rig)
+        let screen = ScreenReader(view)
+        defer { screen.close() }
+        XCTAssertTrue(screen.press("Start"))
+        let names = ABTuner.macros.map(\.name) + ABTuner.macros.map(\.detail) + ["Consistency check"]
+        var pairs = 0
+        while view.tuner.phase == .running, pairs < 40 {
+            screen.settle(0.05)
+            for item in screen.items {
+                XCTAssertFalse(names.contains(item.name) || names.contains(item.value), "pair \(pairs) shows \(item.name)")
+            }
+            view.tuner.noDifference(rig.controller)
+            pairs += 1
         }
+        XCTAssertEqual(pairs, ABTuner.rounds * ABTuner.trialsPerRound)
+        view.tuner.cancel(rig.controller)
+    }
+
+    func testAShapePairOfTheSameSettingCarriesTheNameOfItsBlock() {
         for done in 0..<(ShapeRun.axisOrder.count * (ShapeRun.rounds + 1)) {
             let pair = TunePairs.shape(isCheck: true, title: "Consistency check",
                                        detail: "these two may be identical", done: done)
@@ -130,10 +143,7 @@ final class TunePaneTests: XCTestCase {
         }
     }
 
-    func testARealPairKeepsItsNameAndAShapePairDoesNotCountItsRounds() {
-        let compare = TunePairs.compare(isCheck: false, macro: "Warmth", detail: "125–1k Hz", done: 7)
-        XCTAssertEqual(compare.title, "Warmth")
-        XCTAssertEqual(compare.detail, "125–1k Hz")
+    func testAShapePairDoesNotCountItsRounds() {
         let shape = TunePairs.shape(isCheck: false, title: "Presence", detail: "2.8 kHz · round 2 of 3", done: 5)
         XCTAssertEqual(shape.title, "Presence")
         XCTAssertEqual(shape.detail, "2.8 kHz")
