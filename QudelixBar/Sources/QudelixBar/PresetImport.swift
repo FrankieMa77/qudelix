@@ -602,6 +602,24 @@ func rankByTitle<T>(_ items: [T], query: String, cap: Int = 200,
     return prefixed + contained
 }
 
+func rankByModel<T>(_ items: [T], query: String, cap: Int = 200,
+                    title: (T) -> String) -> [T] {
+    let direct = rankByTitle(items, query: query, cap: cap, title: title)
+    guard direct.isEmpty else { return direct }
+    let wanted = HeadphoneSuggestions.modelWords(query)
+    guard let brand = wanted.first, wanted.count > 1 else { return [] }
+    let asked = Set(wanted)
+    let near = items.compactMap { item -> (item: T, shared: Int, extra: Int, title: String)? in
+        let name = title(item)
+        let words = Set(HeadphoneSuggestions.modelWords(name))
+        let shared = words.intersection(asked).count
+        guard words.contains(brand), shared > 1 else { return nil }
+        return (item, shared, words.count - shared, name)
+    }
+    return near.sorted { ($1.shared, $0.extra, $0.title) < ($0.shared, $1.extra, $1.title) }
+        .prefix(cap).map(\.item)
+}
+
 struct AutoEqEntry: Identifiable, Hashable {
     let title: String
     let source: String
@@ -652,7 +670,7 @@ final class AutoEqIndex: ObservableObject {
 
     static let displayLimit = 6
 
-    var results: [AutoEqEntry] { rankByTitle(entries, query: query) { $0.title } }
+    var results: [AutoEqEntry] { rankByModel(entries, query: query) { $0.title } }
 
     nonisolated static let maxIndexBytes = 12_000_000
     nonisolated static let maxPresetBytes = 200_000
@@ -791,7 +809,7 @@ extension AutoEqIndex: CorrectionSource {
     func prepare() { loadIfNeeded() }
 
     func search(_ query: String) -> [CorrectionCandidate] {
-        rankByTitle(entries, query: query) { $0.title }.map {
+        rankByModel(entries, query: query) { $0.title }.map {
             CorrectionCandidate(title: $0.title, source: $0.source, form: nil,
                                 rig: nil, token: $0.path)
         }

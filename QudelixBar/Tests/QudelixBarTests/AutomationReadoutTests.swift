@@ -165,10 +165,48 @@ final class QuickFitPlanTests: XCTestCase {
                        .fit(entry("Alder AR-5", "oratory1990")))
     }
 
-    func testASingleLongerMatchFits() {
-        XCTAssertEqual(QuickFitPlan.decide(name: "Alder AR-9",
-                                           entries: [entry("Alder AR-9 Reference"), entry("Other X1")]),
-                       .fit(entry("Alder AR-9 Reference")))
+    func testASingleLongerMatchAsks() {
+        let plan = QuickFitPlan.decide(name: "Alder AR-9",
+                                       entries: [entry("Alder AR-9 Reference"), entry("Other X1")])
+        guard case .choose(let query, _) = plan else { return XCTFail("fits without asking: \(plan)") }
+        XCTAssertEqual(query, "Alder AR-9")
+    }
+
+    private var zsn: [AutoEqEntry] {
+        ["KZ AS10", "KZ PR1", "KZ PR1 Pro", "KZ ZSN", "KZ ZSN Pro", "KZ ZSN Pro X", "Alder Pro"].map { entry($0) }
+    }
+
+    func testAShorterModelInsideTheNameIsNeverFittedByItself() {
+        let plan = QuickFitPlan.decide(name: "IEM KZ ZSN PR1 Pro.", entries: zsn)
+        guard case .choose(let query, _) = plan else { return XCTFail("fits without asking: \(plan)") }
+        XCTAssertEqual(query, "KZ ZSN PR1 Pro")
+        let listed = rankByModel(zsn, query: query) { $0.title }.map(\.title)
+        XCTAssertEqual(Array(listed.prefix(3)), ["KZ PR1 Pro", "KZ ZSN Pro", "KZ ZSN Pro X"])
+    }
+
+    func testAnExactNameIgnoresCasePunctuationSpacesAndALeadingWord() {
+        for name in ["IEM KZ ZSN.", "kz-zsn", "  Headphones: KZ  Z S N "] {
+            XCTAssertEqual(QuickFitPlan.decide(name: name, entries: zsn), .fit(entry("KZ ZSN")), name)
+        }
+    }
+
+    func testAPlusIsPartOfTheModelName() {
+        let plan = QuickFitPlan.decide(name: "Alder Buds+", entries: [entry("Alder Buds")])
+        guard case .choose = plan else { return XCTFail("fits without asking: \(plan)") }
+    }
+
+    func testAReferenceForAnotherModelIsNamedAsSuch() {
+        var file = ParametricEQFile()
+        file.bands = [QxEqBandValue(filter: .peak, freq: 100, gain: 1, q: 1)]
+        let reference = ReferenceCurve(file: file, source: "oratory1990", headphone: "KZ ZSN")
+        func texts(_ name: String) -> [String] {
+            AutomationReadout.referenceTexts(source: .catalog, reference: reference, trim: TrimGains(),
+                                             autoTrimOn: false, mode: .clarity, headphoneName: name)
+        }
+        XCTAssertEqual(texts("IEM KZ ZSN PR1 Pro."),
+                       ["KZ ZSN, not your IEM KZ ZSN PR1 Pro.", "KZ ZSN, not yours"])
+        XCTAssertEqual(texts("IEM KZ ZSN"), ["KZ ZSN \u{00B7} oratory1990", "KZ ZSN"])
+        XCTAssertEqual(texts(""), ["KZ ZSN \u{00B7} oratory1990", "KZ ZSN"])
     }
 
     func testSeveralDifferentMatchesSendYouToImportWithTheName() {

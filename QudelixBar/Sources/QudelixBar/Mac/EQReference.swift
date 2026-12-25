@@ -8,6 +8,7 @@ struct EQReference: View {
     @EnvironmentObject private var controller: QudelixController
     @EnvironmentObject private var automation: EqAutomation
     @EnvironmentObject private var suggestions: HeadphoneSuggestions
+    @EnvironmentObject private var presetLibrary: PresetLibrary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -63,7 +64,7 @@ struct EQReference: View {
             AutomationReadout.referenceTexts(
                 source: automation.effectiveSource, reference: automation.currentReference,
                 trim: automation.trim, autoTrimOn: automation.autoTrimOn,
-                mode: automation.autoTrimMode),
+                mode: automation.autoTrimMode, headphoneName: presetLibrary.headphoneName),
             autoFit: automation.autoFit, source: automation.effectiveSource,
             hasReference: automation.currentReference != nil, autoTrimOn: automation.autoTrimOn)
     }

@@ -443,7 +443,7 @@ final class AutoEqService: ObservableObject, CorrectionSource {
 
     func search(_ query: String) -> [CorrectionCandidate] {
         let limit = Self.maxCatalogueStringLength
-        return rankByTitle(models, query: query) { $0.name }.flatMap { model in
+        return rankByModel(models, query: query) { $0.name }.flatMap { model in
             let title = SafeText.scrubbed(model.name, limit: limit)
             return model.measurements.map { measurement in
                 let source = SafeText.scrubbed(measurement.source, limit: limit)

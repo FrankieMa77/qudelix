@@ -212,6 +212,13 @@ package final class AutomationModel {
     }
 
     private var fitRequest: String?
+    private var headphoneName = ""
+
+    func setHeadphoneName(_ name: String) {
+        guard name != headphoneName else { return }
+        headphoneName = name
+        refresh()
+    }
 
     var engine: EqAutomation { automation }
 
@@ -240,7 +247,7 @@ package final class AutomationModel {
         next.referenceTexts = AutomationReadout.referenceTexts(
             source: automation.effectiveSource, reference: automation.currentReference,
             trim: automation.trim, autoTrimOn: automation.autoTrimOn,
-            mode: automation.autoTrimMode)
+            mode: automation.autoTrimMode, headphoneName: headphoneName)
         next.trimTexts = AutomationReadout.trimLines(
             on: automation.autoTrimOn, detecting: detecting, mode: automation.autoTrimMode,
             trim: automation.trim, baseline: automation.baseline, advisory: automation.advisory)

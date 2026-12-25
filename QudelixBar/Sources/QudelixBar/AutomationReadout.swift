@@ -73,7 +73,7 @@ enum AutomationReadout {
 
     static func referenceTexts(source: ReferenceSource, reference: ReferenceCurve?,
                                trim: TrimGains, autoTrimOn: Bool,
-                               mode: TrimMode) -> [String] {
+                               mode: TrimMode, headphoneName: String = "") -> [String] {
         switch source {
         case .auto, .catalog:
             guard let r = reference else {
@@ -81,6 +81,11 @@ enum AutomationReadout {
                         "AutoEq \u{2014} none yet"]
             }
             let name = r.headphone.isEmpty ? "fitted correction" : r.headphone
+            let theirs = headphoneName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !theirs.isEmpty, !r.headphone.isEmpty,
+               HeadphoneSuggestions.modelKey(theirs) != HeadphoneSuggestions.modelKey(r.headphone) {
+                return ["\(name), not your \(SafeText.scrubbed(theirs, limit: 48))", "\(name), not yours"]
+            }
             let by = r.measuredBy.isEmpty ? "" : " \u{00B7} " + r.measuredBy
             return [name + by, name]
         case .listening:

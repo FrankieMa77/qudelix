@@ -124,6 +124,7 @@ package final class SuggestionsModel {
             self.fitRequested(next, automation: automation)
         }
         automationObserver = (automation, id)
+        automation.setHeadphoneName(saved.state.headphoneName)
     }
 
     private func fitRequested(_ next: AutomationState, automation: AutomationModel) {
@@ -201,6 +202,7 @@ package final class SuggestionsModel {
     }
 
     private func refresh() {
+        automationObserver?.automation.setHeadphoneName(saved.state.headphoneName)
         var next = SuggestionsState()
         next.banner = engine.banner.map(offer)
         if engine.banner == nil { next.row = engine.match.map(offer) }

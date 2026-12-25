@@ -222,6 +222,32 @@ final class HeadphoneSuggestions: ObservableObject {
             .prefix(PresetLibraryFile.maxNameLength))
     }
 
+    nonisolated private static let kindWords: Set<String> = [
+        "iem", "iems", "earphone", "earphones", "headphone", "headphones", "earbuds", "headset",
+        "inear", "overear", "onear",
+    ]
+
+    nonisolated static func modelWords(_ raw: String) -> [String] {
+        var words = raw.replacingOccurrences(of: "+", with: " plus ")
+            .split(whereSeparator: \.isWhitespace)
+            .map { String($0.lowercased().filter { $0.isLetter || $0.isNumber }) }
+            .filter { !$0.isEmpty }
+        while words.count > 1, kindWords.contains(words[0]) { words.removeFirst() }
+        return words
+    }
+
+    nonisolated static func modelKey(_ raw: String) -> String {
+        modelWords(raw).joined()
+    }
+
+    nonisolated static func typedModel(_ raw: String) -> String {
+        var words = raw.split(whereSeparator: \.isWhitespace).map(String.init)
+        while words.count > 1, kindWords.contains(modelKey(words[0])) || modelKey(words[0]).isEmpty {
+            words.removeFirst()
+        }
+        return words.joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
+    }
+
     static func sourceRank(_ source: String) -> Int {
         switch source.lowercased() {
         case "oratory1990": return 0
@@ -395,8 +421,8 @@ final class HeadphoneSuggestions: ObservableObject {
     }
 
     private func candidate(for entry: AutoEqEntry) -> CorrectionCandidate {
-        let wanted = Self.normalized(entry.title)
-        if let model = optimizer.models.first(where: { Self.normalized($0.name) == wanted }),
+        let wanted = Self.modelKey(entry.title)
+        if let model = optimizer.models.first(where: { Self.modelKey($0.name) == wanted }),
            let measurement = model.measurements.first(where: { $0.source == entry.source })
             ?? model.measurements.first {
             return CorrectionCandidate(title: model.name, source: measurement.source,

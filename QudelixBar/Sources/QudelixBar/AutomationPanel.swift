@@ -110,7 +110,7 @@ struct AutomationPanel: View {
         AutomationReadout.referenceTexts(
             source: automation.effectiveSource, reference: automation.currentReference,
             trim: automation.trim, autoTrimOn: automation.autoTrimOn,
-            mode: automation.autoTrimMode)
+            mode: automation.autoTrimMode, headphoneName: presetLibrary.headphoneName)
     }
 
     private var fitBlock: some View {
