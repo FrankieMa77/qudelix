@@ -246,3 +246,53 @@ final class ParserHardeningTests: XCTestCase {
         XCTAssertEqual(file?.bands.count, 1)
     }
 }
+
+final class ChannelSectionImportTests: XCTestCase {
+    private func line(_ freq: Int, _ gain: Int) -> String {
+        "Filter 1: ON PK Fc \(freq) Hz Gain \(gain) dB Q 1"
+    }
+
+    private func parse(_ lines: [String]) throws -> ParametricEQFile {
+        try XCTUnwrap(ParametricEQFile.parse(lines.joined(separator: "\n")))
+    }
+
+    private func gains(_ file: ParametricEQFile) -> [Double] { file.bands.map(\.gain) }
+
+    func testEqualLeftAndRightSectionsAreNotAddedTogether() throws {
+        let file = try parse(["Channel: L", "Preamp: -3 dB", line(100, 3),
+                              "Channel: R", "Preamp: -3 dB", line(100, 3)])
+        XCTAssertEqual(gains(file), [3])
+        XCTAssertEqual(file.preamp, -3)
+        XCTAssertEqual(file.notes, ["separate left and right sections \u{2014} used the left one for both, "
+                                    + "the two are the same"])
+    }
+
+    func testDifferentChannelsUseTheLeftOneAndSaySo() throws {
+        let file = try parse(["Preamp: -1 dB", line(50, 1), "Channel: R", "Preamp: -5 dB", line(100, 5),
+                              "Channel: L", "Preamp: -2 dB", line(200, 2), "Channel: all", line(400, 4)])
+        XCTAssertEqual(gains(file), [1, 2, 4])
+        XCTAssertEqual(file.preamp, -3)
+        XCTAssertTrue(file.notes.contains("separate left and right sections \u{2014} used the left one for both, "
+                                          + "the two differed"), "\(file.notes)")
+    }
+
+    func testARightOnlySectionIsUsedAndNamed() throws {
+        let file = try parse([line(50, 1), "Channel: R", line(100, 5)])
+        XCTAssertEqual(gains(file), [1, 5])
+        XCTAssertEqual(file.notes, ["only the right channel has its own section \u{2014} used it for both"])
+    }
+
+    func testSectionsForBothChannelsStillCount() throws {
+        let file = try parse(["Channel: L R", line(100, 3), "Channel: ALL", line(200, 2)])
+        XCTAssertEqual(gains(file), [3, 2])
+        XCTAssertEqual(file.notes, [])
+    }
+
+    func testOtherChannelsAreLeftOut() throws {
+        let file = try parse([line(100, 3), "Channel: C SUB", "Preamp: -9 dB", line(200, 9)])
+        XCTAssertEqual(gains(file), [3])
+        XCTAssertEqual(file.preamp, 0)
+        XCTAssertEqual(file.notes, ["left out the sections for other channels"])
+    }
+}
+

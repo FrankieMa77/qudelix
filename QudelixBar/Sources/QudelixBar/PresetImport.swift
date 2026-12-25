@@ -24,8 +24,24 @@ struct ParametricEQFile {
     private static let passPattern =
         #/(?i)filter\s*(?:\d+\s*)?(?::\s*)?(ON|OFF)\s+(LPQ|LPF|LP|HPQ|HPF|HP)\s+Fc\s+([\d.,]+)\s*Hz(?:\s+Q\s+([\d.,]+))?/#
 
-    static func parse(_ text: String) -> ParametricEQFile? {
-        var out = ParametricEQFile()
+    private struct Reading {
+        var parsed: [QxEqBandValue] = []
+        var preamp = 0.0
+        var preampLines = 0
+        var unreadable = 0
+        var unreadablePreamps = 0
+        var assumedQ = 0
+
+        func sounds(like other: Reading) -> Bool {
+            func order(_ a: QxEqBandValue, _ b: QxEqBandValue) -> Bool {
+                (a.freq, a.filter.rawValue, a.gain, a.q) < (b.freq, b.filter.rawValue, b.gain, b.q)
+            }
+            return abs(preamp - other.preamp) < 0.05
+                && parsed.sorted(by: order) == other.parsed.sorted(by: order)
+        }
+    }
+
+    private static func read(_ lines: [String]) -> Reading {
         var parsed: [QxEqBandValue] = []
         var unreadable = 0
         var preampTotal = 0.0
@@ -33,19 +49,11 @@ struct ParametricEQFile {
         var unreadablePreamps = 0
         var assumedQ = 0
 
-        let body = text.unicodeScalars.first == "\u{FEFF}"
-            ? String(text.unicodeScalars.dropFirst()) : text
-
-        for rawLine in body.split(whereSeparator: \.isNewline) {
-            guard rawLine.count <= maxLineLength else { continue }
-            let line = rawLine.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if line.isEmpty || line.hasPrefix("#") { continue }
-
+        for line in lines {
             if let m = try? preampPattern.firstMatch(in: line),
                let p = number(m.1) {
                 preampTotal += p
                 preampLines += 1
-                out.preamp = max(-24, min(24, preampTotal))
                 continue
             }
 
@@ -93,6 +101,73 @@ struct ParametricEQFile {
             } else if lowered.hasPrefix("preamp") {
                 unreadablePreamps += 1
             }
+        }
+
+        return Reading(parsed: parsed, preamp: preampTotal, preampLines: preampLines,
+                       unreadable: unreadable, unreadablePreamps: unreadablePreamps, assumedQ: assumedQ)
+    }
+
+    private enum Section { case both, left, right, other }
+
+    private static let channelPattern = #/(?i)^channel\s*:(.*)$/#
+    private static let otherChannels: Set<String> = [
+        "3", "4", "5", "6", "7", "8", "C", "SUB", "LFE", "RL", "RR", "RC", "SL", "SR",
+    ]
+
+    private static func section(_ names: Substring) -> Section {
+        let tokens = Set(names.uppercased().split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init))
+        let left = !tokens.isDisjoint(with: ["L", "1", "LEFT"])
+        let right = !tokens.isDisjoint(with: ["R", "2", "RIGHT"])
+        if left != right { return left ? .left : .right }
+        if left || tokens.isEmpty || !tokens.isSubset(of: otherChannels) { return .both }
+        return .other
+    }
+
+    private static func sectioned(_ text: String) -> [(section: Section, line: String)] {
+        let body = text.unicodeScalars.first == "\u{FEFF}"
+            ? String(text.unicodeScalars.dropFirst()) : text
+        var current = Section.both
+        var out: [(section: Section, line: String)] = []
+        for rawLine in body.split(whereSeparator: \.isNewline) {
+            guard rawLine.count <= maxLineLength else { continue }
+            let line = rawLine.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            if let m = try? channelPattern.firstMatch(in: line) {
+                current = section(m.1)
+                continue
+            }
+            out.append((current, line))
+        }
+        return out
+    }
+
+    static func parse(_ text: String) -> ParametricEQFile? {
+        let lines = sectioned(text)
+        func only(_ wanted: Section) -> Reading {
+            read(lines.filter { $0.section == wanted }.map(\.line))
+        }
+        let left = only(.left), right = only(.right)
+        let hasLeft = !left.parsed.isEmpty || left.preampLines > 0
+        let hasRight = !right.parsed.isEmpty || right.preampLines > 0
+        let used: Section = !hasLeft && hasRight ? .right : .left
+        let reading = read(lines.filter { $0.section == .both || $0.section == used }.map(\.line))
+
+        var out = ParametricEQFile()
+        out.preamp = max(-24, min(24, reading.preamp))
+        var parsed = reading.parsed
+        let unreadable = reading.unreadable
+        let unreadablePreamps = reading.unreadablePreamps
+        let preampLines = reading.preampLines
+        let assumedQ = reading.assumedQ
+        if hasLeft && hasRight {
+            out.notes.append("separate left and right sections \u{2014} used the left one for both, "
+                + (left.sounds(like: right) ? "the two are the same" : "the two differed"))
+        } else if hasLeft || hasRight {
+            out.notes.append("only the \(hasLeft ? "left" : "right") channel has its own section "
+                + "\u{2014} used it for both")
+        }
+        if !only(.other).parsed.isEmpty {
+            out.notes.append("left out the sections for other channels")
         }
 
         guard !parsed.isEmpty else { return nil }
