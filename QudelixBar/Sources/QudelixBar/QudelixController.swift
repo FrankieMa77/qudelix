@@ -473,7 +473,11 @@ final class QudelixController: ObservableObject {
     private var sourceCurve: [QxEqBandValue]?
     private var sourcePreGain: Double?
 
-    var curveMatchesSource: Bool {
+    var curveMatchesSource: Bool { matchesSource(bands: bands, preGain: preGain) }
+
+    var userCurveMatchesSource: Bool { matchesSource(bands: userBands, preGain: userPreGain) }
+
+    private func matchesSource(bands: [QxEqBandValue], preGain: Double) -> Bool {
         guard let curve = sourceCurve, let gain = sourcePreGain,
               curve.count == bands.count, abs(gain - preGain) < 0.06 else { return false }
         for (a, b) in zip(curve, bands) {

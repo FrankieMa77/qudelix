@@ -53,6 +53,8 @@ struct ShellFacts {
     var referenceActive = false
     var source = ReferenceSource.auto
     var matchesSource = false
+    var userMatchesSource = false
+    var trimming = false
     var appliedName: String?
     var activeSlot: Int?
     var sourceSlot: Int?
@@ -71,6 +73,7 @@ struct ShellFacts {
         if case .unsupported = controller.compatibility { supported = false }
         sessionActive = controller.byEarSessionActive
         matchesSource = controller.curveMatchesSource
+        userMatchesSource = controller.userCurveMatchesSource
         appliedName = controller.currentSourceName
         activeSlot = controller.activePreset
         sourceSlot = controller.sourceSlot
@@ -88,6 +91,7 @@ struct ShellFacts {
         paused = automation.paused
         autoFit = automation.autoFit
         referenceActive = automation.referenceActive
+        trimming = automation.autoTrimOn
         source = automation.effectiveSource
         test = Self.test(tuner: tuner, tones: tones, blind: blind)
     }
@@ -229,7 +233,13 @@ struct StripContent: Equatable {
             } else {
                 line = "Auto-trim is moving the gains"
             }
-            return StripContent(headline: name, line: line, actions: [.keep], opensMenu: true)
+            if facts.userMatchesSource, let applied = facts.appliedName, applied != facts.activeLabel {
+                return StripContent(headline: applied, line: facts.trimming ? "Trimmed \u{00B7} " + line : line,
+                                    actions: [.keep], opensMenu: true)
+            }
+            return StripContent(headline: name, line: facts.trimming && facts.activeLabel != nil
+                                    ? "Trimmed \u{00B7} " + line : line,
+                                actions: [.keep], opensMenu: true)
         }
         if facts.paused {
             return StripContent(headline: name, line: "Auto-fit is paused", actions: [.resume], opensMenu: true)
