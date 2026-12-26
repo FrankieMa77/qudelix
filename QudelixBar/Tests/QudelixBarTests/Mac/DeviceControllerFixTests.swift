@@ -172,6 +172,7 @@ final class DeviceControllerFixTests: XCTestCase {
         await drain()
         sim.answerFirstCurveRequest()
         await settle(sim)
+        await settle(sim)
         XCTAssertEqual(sim.live.quantized, mine.quantized)
         withExtendedLifetime(link) {}
     }
@@ -391,12 +392,12 @@ final class DeviceControllerFixTests: XCTestCase {
         assertPreGainFirst(await restoreOrder(saved: -6, device: -1), "restore lowering")
     }
 
-    func testTheBaseGoesBackBeforeALoadWithoutRaisingThePreGainEarly() async {
+    func testALoadDoesNotWriteTheBaseBackFirst() async {
         let rig = DeviceRig()
         await rig.connect(bands: DeviceRig.curve(gain: 6), preGain: -6)
         let c = rig.controller
         c.baseProvider = { (DeviceRig.curve(gain: 0), 0) }
-        assertPreGainLast(writes(c) { c.loadPreset(1) }, "base before a load")
+        XCTAssertEqual(writes(c) { c.loadPreset(1) }, [])
     }
 
     private func marked() async -> SimFiveK {

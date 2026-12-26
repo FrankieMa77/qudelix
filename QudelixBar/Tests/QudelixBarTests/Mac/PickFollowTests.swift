@@ -47,6 +47,12 @@ final class PickFollowTests: XCTestCase {
         c.stepEdit(redo: redo)
     }
 
+    private func refused(_ sim: SimFiveK) async {
+        sim.deliver()
+        try? await Task.sleep(for: .milliseconds(350))
+        sim.deliver()
+    }
+
     private func context() -> EqAutomation.Context {
         var out = EqAutomation.Context()
         out.reading = BalanceFeatures(bassDb: -8, tiltDbPerOctave: -2, presenceDb: 0)
@@ -287,7 +293,7 @@ final class PickFollowTests: XCTestCase {
     func testLoadingAnEmptySlotLeavesTheUsersOwnCurveAsTheBase() async {
         let (sim, c, a) = await engaged(fit: false, trim: true)
         c.loadPreset(5)
-        sim.deliver()
+        await refused(sim)
         run(a, sim)
         XCTAssertEqual(SimCurve(bands: a.baseBands, preGain: a.basePreGain).quantized, start.quantized)
         assertTrimmed(sim, a, start, goal: start)
@@ -300,7 +306,7 @@ final class PickFollowTests: XCTestCase {
         let (sim, c, a) = await engaged()
         let followed = sim.live
         c.loadPreset(5)
-        sim.deliver()
+        await refused(sim)
         run(a, sim)
         XCTAssertTrue(a.autoFit)
         XCTAssertTrue(a.following)
@@ -315,6 +321,7 @@ final class PickFollowTests: XCTestCase {
         sim.holdReadbacks = false
         c.loadPreset(5)
         sim.releaseHeld()
+        await refused(sim)
         XCTAssertFalse(a.baseBands.isEmpty && a.following)
         sim.deliver()
         run(a, sim)
@@ -595,7 +602,7 @@ final class PickFollowTests: XCTestCase {
         sim.deliver()
         let undos = c.undoStack.count
         c.loadPreset(5)
-        sim.deliver()
+        await refused(sim)
         XCTAssertEqual(c.activePreset, 2)
         XCTAssertEqual(c.sourceSlot, 2)
         XCTAssertEqual(c.undoStack.count, undos)
@@ -606,7 +613,7 @@ final class PickFollowTests: XCTestCase {
     func testARefusalThatLooksLikeASuccessIsStillARefusal() async {
         let (sim, c, _) = await make(current: 2)
         c.loadPreset(0)
-        sim.deliver()
+        await refused(sim)
         XCTAssertEqual(c.activePreset, 2)
         XCTAssertEqual(c.lastImportSummary, "Slot 1 is empty on the 5K. Nothing was loaded.")
     }
@@ -616,8 +623,8 @@ final class PickFollowTests: XCTestCase {
         let followed = sim.live
         c.loadPreset(5)
         a.tick(context())
-        assertDevice(sim, start, "no write over the slot until the 5K has answered")
-        sim.deliver()
+        assertDevice(sim, followed, "a load writes nothing before the 5K has answered")
+        await refused(sim)
         XCTAssertTrue(a.autoFit)
         run(a, sim)
         XCTAssertTrue(a.following)
@@ -643,7 +650,7 @@ final class PickFollowTests: XCTestCase {
         let (sim, c, _) = await make()
         c.loadPreset(1)
         c.loadPreset(5)
-        sim.deliver()
+        await refused(sim)
         XCTAssertEqual(c.activePreset, 1)
         XCTAssertEqual(c.sourceSlot, 1)
         assertDevice(sim, slotA)
@@ -839,12 +846,13 @@ final class PickFollowTests: XCTestCase {
         let fitted = SimFiveK.curve([4, 2, 0, 0, -1, 0, 1, 0, 0, -2], preGain: -6)
         var userCurves = [start]
 
-        func check(_ label: String, _ user: SimCurve, mark: Int?, fitOn: Bool,
-                   _ action: () -> Void) {
+        func check(_ label: String, _ user: SimCurve, mark: Int?, fitOn: Bool, writes: Bool = true,
+                   _ action: () -> Void) async {
             userCurves.append(user)
             sim.forgetPath()
             action()
             sim.deliver()
+            if c.loadPending { await refused(sim) }
             run(a, sim, 8)
             let goal = fitOn ? fitted : user
             XCTAssertEqual(a.autoFit, fitOn, label)
@@ -853,32 +861,33 @@ final class PickFollowTests: XCTestCase {
                 XCTAssertEqual(SimCurve(bands: a.baseBands, preGain: a.basePreGain).quantized,
                                user.quantized, label)
                 assertTrimmed(sim, a, user, goal: goal)
-                assertNoWrongMoves(sim.path, to: user, label)
+                if writes { assertNoWrongMoves(sim.path, to: user, label) }
             } else {
                 assertDevice(sim, goal, label)
                 XCTAssertEqual(SimCurve(bands: c.userBands, preGain: c.userPreGain).quantized,
                                user.quantized, label)
-                assertNoWrongMoves(sim.path, to: user, label)
+                if writes { assertNoWrongMoves(sim.path, to: user, label) }
             }
+            if !writes, !trim { XCTAssertEqual(sim.path.count, 1, "\(label): a refused load wrote to the 5K") }
             XCTAssertFalse(c.debugFlashSavePending && a.following, "\(label): a save is pending")
             for saved in sim.saves {
                 XCTAssertTrue(userCurves.contains { $0.matches(saved) }, "\(label): flash holds \(saved)")
             }
         }
 
-        check("slot 1", slotA, mark: 1, fitOn: false) { c.loadPreset(1) }
-        check("slot 2", slotB, mark: 2, fitOn: false) { c.loadPreset(2) }
-        check("empty slot", slotB, mark: 2, fitOn: false) { c.loadPreset(5) }
-        check("preset P", presetP, mark: nil, fitOn: false) { c.apply(file(presetP), named: "P") }
-        check("preset Q", presetQ, mark: nil, fitOn: false) { c.apply(file(presetQ), named: "Q") }
+        await check("slot 1", slotA, mark: 1, fitOn: false) { c.loadPreset(1) }
+        await check("slot 2", slotB, mark: 2, fitOn: false) { c.loadPreset(2) }
+        await check("empty slot", slotB, mark: 2, fitOn: false, writes: false) { c.loadPreset(5) }
+        await check("preset P", presetP, mark: nil, fitOn: false) { c.apply(file(presetP), named: "P") }
+        await check("preset Q", presetQ, mark: nil, fitOn: false) { c.apply(file(presetQ), named: "Q") }
         if fit {
             a.setAutoFit(true)
             sim.deliver()
             run(a, sim, 8)
         }
-        check("fit", fitted, mark: nil, fitOn: fit) { headphoneFit(c, fitted) }
+        await check("fit", fitted, mark: nil, fitOn: fit) { headphoneFit(c, fitted) }
         try? await Task.sleep(for: .milliseconds(20))
-        check("slot with ticks", slotA, mark: 1, fitOn: false) {
+        await check("slot with ticks", slotA, mark: 1, fitOn: false) {
             a.tick(context())
             c.loadPreset(1)
             a.tick(context())
