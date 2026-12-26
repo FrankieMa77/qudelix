@@ -170,11 +170,11 @@ final class PresetSlotsModelTests: XCTestCase {
     }
 
     @MainActor
-    func testOnlyNamedSlotsAskBeforeBeingOverwritten() async {
+    func testEverySlotAsksBeforeBeingOverwritten() async {
         let model = await open(device(slot: 2))
         XCTAssertTrue(model.presets.needsOverwriteConfirmation(slot: 2))
         XCTAssertTrue(model.presets.needsOverwriteConfirmation(slot: 0))
-        XCTAssertFalse(model.presets.needsOverwriteConfirmation(slot: 9))
+        XCTAssertTrue(model.presets.needsOverwriteConfirmation(slot: 9))
         XCTAssertEqual(PresetSlotsModel.overwriteMessage(slot: 2, name: "Warm"),
                        "Slot 3, \u{201C}Warm\u{201D}, holds a preset on the device. "
                        + "Writing replaces it, and the device keeps no copy.")

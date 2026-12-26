@@ -310,7 +310,8 @@ final class EqEditorExtrasTests: XCTestCase {
         let model = await open(device)
         model.eq.importText("Preamp: -2 dB\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1.0\n", named: "Studio cans")
         await settle(model)
-        XCTAssertNil(model.presets.requestSave(slot: 4))
+        XCTAssertEqual(model.presets.requestSave(slot: 4)?.title, PresetSlotsModel.unnamedSlotTitle)
+        model.presets.save(slot: 4)
         await settle(model)
         XCTAssertEqual(device.names[4], "Studio cans")
         XCTAssertNotNil(device.slots[4])
@@ -327,7 +328,7 @@ final class EqEditorExtrasTests: XCTestCase {
     }
 
     @MainActor
-    func testSaveToSlotAsksOnlyForNamedSlotsAndUpdateOverwritesTheActiveOne() async {
+    func testSaveToSlotAsksForEverySlotAndUpdateOverwritesTheActiveOne() async {
         let device = EqTestDevice(slot: 2, names: [2: "Warm", 5: "Vocal"])
         let model = await open(device)
         let prompt = model.presets.requestSave(slot: 5)
@@ -337,7 +338,9 @@ final class EqEditorExtrasTests: XCTestCase {
         XCTAssertTrue(prompt?.message.contains("Vocal") ?? false)
         XCTAssertNil(device.slots[5])
 
-        XCTAssertNil(model.presets.requestSave(slot: 7))
+        XCTAssertEqual(model.presets.requestSave(slot: 7)?.title, PresetSlotsModel.unnamedSlotTitle)
+        XCTAssertNil(device.slots[7])
+        model.presets.save(slot: 7)
         await settle(model)
         XCTAssertNotNil(device.slots[7])
 

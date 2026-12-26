@@ -68,7 +68,7 @@ package final class PresetSlotsModel {
     }
 
     package func needsOverwriteConfirmation(slot index: Int) -> Bool {
-        names[index] != nil
+        (0..<Self.slotCount).contains(index)
     }
 
     package static let customSettingNote = "Current EQ is a custom setting, not a saved slot."
@@ -76,8 +76,14 @@ package final class PresetSlotsModel {
     package static let overwriteTitle = "Replace the preset in this slot?"
     package static let saveHereLabel = "Save here"
 
-    package static func overwriteMessage(slot: Int, name: String) -> String {
-        "Slot \(slot + 1), \u{201C}" + name + "\u{201D}, holds a preset on the "
+    package static let unnamedSlotTitle = "Save to this slot?"
+
+    package static func overwriteMessage(slot: Int, name: String?) -> String {
+        guard let name else {
+            return "Slot \(slot + 1) has no name, and the 5K does not say whether it holds a preset. "
+                + "Writing replaces anything there, and the device keeps no copy."
+        }
+        return "Slot \(slot + 1), \u{201C}" + name + "\u{201D}, holds a preset on the "
             + "device. Writing replaces it, and the device keeps no copy."
     }
 
@@ -108,8 +114,9 @@ package final class PresetSlotsModel {
     }
 
     package func overwritePrompt(slot index: Int) -> SlotOverwritePrompt {
-        SlotOverwritePrompt(slot: index, title: Self.overwriteTitle,
-                            message: Self.overwriteMessage(slot: index, name: label(forSlot: index)),
+        SlotOverwritePrompt(slot: index, title: names[index] == nil ? Self.unnamedSlotTitle : Self.overwriteTitle,
+                            message: Self.overwriteMessage(slot: index, name: names[index] == nil
+                                                              ? nil : label(forSlot: index)),
                             confirmLabel: Self.saveHereLabel)
     }
 

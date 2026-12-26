@@ -45,12 +45,8 @@ struct TuneView: View {
     struct SlotSaveGate {
         private(set) var pending: SlotSaveRequest?
 
-        mutating func request(slot: Int, source: SlotSaveRequest.Source,
-                              names: [Int: String]) -> SlotSaveRequest? {
-            let request = SlotSaveRequest(slot: slot, source: source)
-            guard names[slot] != nil else { return request }
-            pending = request
-            return nil
+        mutating func request(slot: Int, source: SlotSaveRequest.Source) {
+            pending = SlotSaveRequest(slot: slot, source: source)
         }
 
         mutating func clear() { pending = nil }
@@ -66,9 +62,7 @@ struct TuneView: View {
     }
 
     func requestSave(slot: Int, source: SlotSaveRequest.Source) {
-        guard let request = saveGate.request(slot: slot, source: source,
-                                             names: controller.presetNames) else { return }
-        Self.commit(request, tuner: tuner, blind: blind, controller: controller)
+        saveGate.request(slot: slot, source: source)
     }
 
     #if DEBUG
@@ -121,7 +115,8 @@ struct TuneView: View {
             stageState.engine.processor.setMuted(false)
             if tones.phase == .running { tones.stop(controller) }
         }
-        .confirmationDialog(Text(PresetsView.overwriteTitle),
+        .confirmationDialog(Text(PresetsView.overwriteTitle(
+                                name: saveGate.pending.flatMap { controller.presetNames[$0.slot] })),
                             isPresented: Binding(
                                 get: { saveGate.pending != nil },
                                 set: { if !$0 { saveGate.clear() } }),
@@ -134,7 +129,7 @@ struct TuneView: View {
             Button("Cancel", role: .cancel) { saveGate.clear() }
         } message: { request in
             Text(verbatim: PresetsView.overwriteMessage(
-                slot: request.slot, name: controller.presetNames[request.slot] ?? ""))
+                slot: request.slot, name: controller.presetNames[request.slot]))
         }
     }
 

@@ -47,8 +47,18 @@ struct PresetsView: View {
     static let saveHereLabel = "Save here"
     static let overwriteTitle = "Replace the preset in this slot?"
 
-    static func overwriteMessage(slot: Int, name: String) -> String {
-        "Slot \(slot + 1), \u{201C}" + name + "\u{201D}, holds a preset on the "
+    static let unnamedSlotTitle = "Save to this slot?"
+
+    static func overwriteTitle(name: String?) -> String {
+        name == nil ? unnamedSlotTitle : overwriteTitle
+    }
+
+    static func overwriteMessage(slot: Int, name: String?) -> String {
+        guard let name else {
+            return "Slot \(slot + 1) has no name, and the 5K does not say whether it holds a preset. "
+                + "Writing replaces anything there, and the device keeps no copy."
+        }
+        return "Slot \(slot + 1), \u{201C}" + name + "\u{201D}, holds a preset on the "
             + "device. Writing replaces it, and the device keeps no copy."
     }
 
@@ -160,11 +170,7 @@ struct PresetsView: View {
     }
 
     private func saveToSlot(_ i: Int) {
-        if controller.presetNames[i] != nil {
-            confirmingSave = i
-        } else {
-            controller.savePreset(i)
-        }
+        confirmingSave = i
     }
 
     private func presetRow(_ i: Int, enabled: Bool) -> some View {

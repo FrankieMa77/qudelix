@@ -13,31 +13,29 @@ final class TuneSlotOverwriteTests: XCTestCase {
         return c
     }
 
-    func testAnEmptySlotIsWrittenWithoutAsking() {
+    func testASlotWithoutANameIsHeldBackToo() {
         var gate = Gate()
-        let request = gate.request(slot: 1, source: .compare, names: [2: "Alder AR-5"])
-        XCTAssertEqual(request, TuneView.SlotSaveRequest(slot: 1, source: .compare))
-        XCTAssertNil(gate.pending)
+        gate.request(slot: 1, source: .compare)
+        XCTAssertEqual(gate.pending, TuneView.SlotSaveRequest(slot: 1, source: .compare))
     }
 
     func testANamedSlotIsHeldBackUntilTheDialogAnswers() {
         var gate = Gate()
-        let request = gate.request(slot: 2, source: .shape, names: [2: "Alder AR-5"])
-        XCTAssertNil(request, "a named slot must not be written straight away")
+        gate.request(slot: 2, source: .shape)
         XCTAssertEqual(gate.pending, TuneView.SlotSaveRequest(slot: 2, source: .shape))
     }
 
     func testCancellingLeavesNothingToWrite() {
         var gate = Gate()
-        _ = gate.request(slot: 5, source: .compare, names: [5: "Bass boost"])
+        gate.request(slot: 5, source: .compare)
         gate.clear()
         XCTAssertNil(gate.pending)
     }
 
     func testAFreshPickReplacesAnUnansweredOne() {
         var gate = Gate()
-        _ = gate.request(slot: 2, source: .compare, names: [2: "a", 5: "b"])
-        _ = gate.request(slot: 5, source: .shape, names: [2: "a", 5: "b"])
+        gate.request(slot: 2, source: .compare)
+        gate.request(slot: 5, source: .shape)
         XCTAssertEqual(gate.pending?.slot, 5)
         XCTAssertEqual(gate.pending?.source, .shape)
     }

@@ -5,7 +5,8 @@ struct SlotOverwriteConfirmation: ViewModifier {
     @Binding var pending: Int?
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(Text(PresetsView.overwriteTitle),
+        content.confirmationDialog(Text(PresetsView.overwriteTitle(
+                                       name: pending.flatMap { controller.presetNames[$0] })),
                                    isPresented: Binding(
                                        get: { pending != nil },
                                        set: { if !$0 { pending = nil } }),
@@ -18,7 +19,7 @@ struct SlotOverwriteConfirmation: ViewModifier {
             Button("Cancel", role: .cancel) { pending = nil }
         } message: { slot in
             Text(verbatim: PresetsView.overwriteMessage(
-                slot: slot, name: controller.presetNames[slot] ?? ""))
+                slot: slot, name: controller.presetNames[slot]))
         }
     }
 }

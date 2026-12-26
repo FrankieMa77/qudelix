@@ -199,7 +199,9 @@ final class WriteContract {
         controller.preGain = 0
         controller.eqEnabled = true
         controller.presetNames = [0: "Harman", 2: "Alder AR-5"]
-        controller.activePreset = 2
+        controller.loadPreset(2)
+        let report = QxCmd.notification.rawValue
+        controller.debugIngest([8, UInt8(report >> 8), UInt8(report & 0xFF), 129, 0, 0, 0, 0, 2])
         controller.volumeDb = -24
         controller.volumeMax = 0
         controller.muted = false
@@ -396,7 +398,10 @@ final class WriteContract {
     private func slots() {
         let window = open(.presets, 0)
         press("Load Harman", window) { $0.loadPreset(0) }
-        press("Save the current EQ to \(window.1.presetLabel(4))", window, after: { $0.loadPreset(0) }) { $0.savePreset(4) }
+        var found = false
+        let unnamed = sent(window.1) { found = window.0.press("Save the current EQ to \(window.1.presetLabel(4))") }
+        check("save over a slot without a name", found, "no such control, or it is off")
+        check("save over a slot without a name", unnamed.isEmpty, "sent \(unnamed) before the question was answered")
         let named = sent(window.1) { _ = window.0.press("Save the current EQ to Alder AR-5") }
         check("save over a named slot", named.isEmpty, "sent \(named) before the question was answered")
         window.0.close()

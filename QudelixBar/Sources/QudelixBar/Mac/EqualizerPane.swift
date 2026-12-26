@@ -80,10 +80,6 @@ struct EqualizerPane: View {
     }
 
     private func saveToSlot(_ slot: Int) {
-        if controller.presetNames[slot] != nil {
-            confirmingSave = slot
-        } else {
-            controller.savePreset(slot)
-        }
+        confirmingSave = slot
     }
 }

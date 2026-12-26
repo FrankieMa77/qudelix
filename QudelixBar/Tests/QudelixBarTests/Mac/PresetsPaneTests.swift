@@ -114,7 +114,7 @@ final class PresetsPaneTests: XCTestCase {
     }
 
     @MainActor
-    func testAnUnnamedSlotSavesAtOnceAndANamedOneAsksFirst() {
+    func testAnUnnamedSlotAsksFirstLikeANamedOne() {
         let probe = PaneProbe()
         probe.connect()
         let screen = ScreenReader(probe.host(PresetsView()))
@@ -125,8 +125,7 @@ final class PresetsPaneTests: XCTestCase {
         XCTAssertEqual(probe.controller.sendTrace, [])
 
         XCTAssertTrue(screen.press("Save the current EQ to Preset 2"))
-        XCTAssertTrue(probe.controller.sendTrace.contains("saveEqPreset"),
-                      "\(probe.controller.sendTrace)")
+        XCTAssertEqual(probe.controller.sendTrace, [])
     }
 
     @MainActor

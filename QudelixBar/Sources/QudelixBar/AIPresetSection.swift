@@ -382,9 +382,6 @@ struct AIPresetSection: View {
     }
 
     static func overwriteCopy(slot: Int, name: String?) -> String {
-        guard let name else {
-            return "Slot \(slot + 1) is empty. Writing puts this preset there."
-        }
         return PresetsView.overwriteMessage(slot: slot, name: name)
     }
 

@@ -141,7 +141,7 @@ final class AiStudioSlotTests: XCTestCase {
     }
 
     @MainActor
-    func testChoosingAFilledSlotShowsTheMacOverwriteTextAndAnEmptyOneTheEmptyText() async {
+    func testChoosingASlotShowsTheMacOverwriteText() async {
         let model = await open(device())
         await draft(model)
         let ai = model.library.ai
@@ -152,7 +152,7 @@ final class AiStudioSlotTests: XCTestCase {
         XCTAssertEqual(ai.state.slotChoice?.confirmLabel, "Overwrite slot 3")
         ai.chooseSlot(1)
         XCTAssertEqual(ai.state.slotChoice?.message,
-                       "Slot 2 is empty. Writing puts this preset there.")
+                       PresetSlotsModel.overwriteMessage(slot: 1, name: nil))
         ai.cancelSlotChoice()
         XCTAssertNil(ai.state.slotChoice)
         ai.chooseSlot(99)

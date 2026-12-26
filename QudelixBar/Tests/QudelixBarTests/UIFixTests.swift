@@ -106,8 +106,10 @@ final class UIFixTests: XCTestCase {
                        "Preset: Warm \u{00B7} Auto-fit")
     }
 
-    func testTheAIOverwriteRowSaysAnEmptySlotIsEmpty() {
-        XCTAssertTrue(AIPresetSection.overwriteCopy(slot: 2, name: nil).contains("is empty"))
+    func testTheAIOverwriteRowDoesNotCallAnUnnamedSlotEmpty() {
+        let unnamed = AIPresetSection.overwriteCopy(slot: 2, name: nil)
+        XCTAssertTrue(unnamed.contains("does not say"))
+        XCTAssertFalse(unnamed.contains("is empty"))
         let named = AIPresetSection.overwriteCopy(slot: 2, name: "Warm")
         XCTAssertTrue(named.contains("Warm"))
         XCTAssertFalse(named.contains("is empty"))

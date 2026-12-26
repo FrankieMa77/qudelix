@@ -97,11 +97,7 @@ struct ShellStrip: View {
             .help(updateHelp)
         case .save:
             SlotMenu(title: "Save to slot\u{2026}", kind: .plain, height: 18) { slot in
-                if controller.presetNames[slot] == nil {
-                    controller.savePreset(slot)
-                } else {
-                    confirmingSave = slot
-                }
+                confirmingSave = slot
             }
             .disabled(!writable || following)
             .help(controller.eqControlsHelp ?? "")
