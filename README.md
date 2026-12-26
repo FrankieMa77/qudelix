@@ -173,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.7.1.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.2.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -181,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.1.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.2.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -746,6 +746,13 @@ than there.
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.2 — 2026-12-26
+
+- The band table shows its tenth row whole in 20-band mode, and it scrolls while
+  Auto-fit or Auto-trim is on, while the EQ is off and during a listening test.
+- Every list that holds more than it shows has a visible scroll bar, which can
+  also be pulled.
 
 ### 1.7.1 — 2026-12-26
 

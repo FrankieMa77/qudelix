@@ -44,7 +44,7 @@ struct PresetLibraryView: View {
                     + "slot \u{2014} applying a preset will replace it.")
             }
 
-            ScrollView {
+            ListScroll(inset: 10) {
                 VStack(alignment: .leading, spacing: 0) {
                     if mine.isEmpty {
                         Text("Nothing saved on this Mac yet.")
@@ -63,7 +63,6 @@ struct PresetLibraryView: View {
                     }
                 }
             }
-            .scrollIndicators(.never)
             .frame(maxHeight: .infinity)
 
             VStack(spacing: 0) {

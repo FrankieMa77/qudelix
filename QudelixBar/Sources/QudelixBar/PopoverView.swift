@@ -98,7 +98,7 @@ struct PopoverView: View {
     @ViewBuilder
     private var paneArea: some View {
         if metrics.paneHeight < Metric.pane {
-            ScrollView { paneContent }
+            ListScroll { paneContent }
                 .frame(height: metrics.paneHeight)
         } else {
             paneContent
@@ -155,14 +155,14 @@ struct PaneHost: View {
             PresetsView(part: .constant(2))
         case .tune:
             if controller.isReady {
-                ScrollView { TuneView() }
+                ListScroll(inset: -6) { TuneView() }
             } else {
                 DeviceAbsence()
             }
         case .stage:
-            ScrollView { StageView(part: $part) }
+            ListScroll(inset: -6) { StageView(part: $part) }
         case .level:
-            ScrollView { LevelView(part: $part) }
+            ListScroll(inset: -6) { LevelView(part: $part) }
         case .device:
             DevicePane(part: $part)
         }

@@ -43,7 +43,7 @@ struct FindResults: View {
         } else if results.isEmpty {
             note(Text("No match for “\(query)”."))
         } else {
-            ScrollView {
+            ListScroll(inset: 10) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(results.prefix(AutoEqIndex.displayLimit)) { candidate in
                         row(candidate)

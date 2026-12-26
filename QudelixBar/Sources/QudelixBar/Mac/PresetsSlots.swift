@@ -73,7 +73,9 @@ struct PresetsView: View {
             section
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: 460, alignment: .top)
+                .padding(.horizontal, Metric.margin)
                 .clipped()
+                .padding(.horizontal, -Metric.margin)
         }
         .padding(.horizontal, Metric.margin)
         .padding(.top, 12)
@@ -130,14 +132,13 @@ struct PresetsView: View {
 
     private func slotList(enabled: Bool) -> some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            ListScroll(inset: 10) {
                 VStack(spacing: 0) {
                     ForEach(0..<QudelixController.presetCount, id: \.self) { i in
                         presetRow(i, enabled: enabled).id(i)
                     }
                 }
             }
-            .scrollIndicators(.never)
             .onAppear {
                 if let active = controller.activePreset { proxy.scrollTo(active) }
             }

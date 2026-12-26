@@ -21,7 +21,7 @@ struct DevicePane: View {
             BatteryHistoryView()
                 .padding(.horizontal, Metric.margin)
         case 2:
-            ScrollView {
+            ListScroll(inset: -6) {
                 VStack(alignment: .leading, spacing: 10) {
                     AboutView()
                     DiagnosticsView()
@@ -31,7 +31,7 @@ struct DevicePane: View {
             }
         default:
             if controller.isReady {
-                ScrollView {
+                ListScroll(inset: -6) {
                     DeviceSettingsView()
                         .padding(.horizontal, Metric.margin)
                         .padding(.bottom, 8)

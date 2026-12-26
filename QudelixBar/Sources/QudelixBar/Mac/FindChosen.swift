@@ -13,7 +13,7 @@ struct FindChosen: View {
     private static let recommended = "Recommended for this measurement"
 
     var body: some View {
-        ScrollView {
+        ListScroll(inset: 10) {
             VStack(alignment: .leading, spacing: 8) {
                 heading
                 if find.mode == .optimized {
@@ -29,7 +29,6 @@ struct FindChosen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.never)
     }
 
     private var heading: some View {

@@ -53,6 +53,11 @@ final class Hand {
 
     func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    var listTop: CGFloat? {
+        func lists(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(lists) }
+        return lists(host).last { ($0.documentView?.frame.height ?? 0) > $0.contentView.bounds.height + 1 }?.contentView.bounds.minY
+    }
+
     func close() {
         window.contentView = nil
         window.close()
@@ -178,7 +183,7 @@ final class WriteContract {
         }
         let contract = WriteContract()
         let all: [(String, () -> Void)] = [
-            ("S", contract.shell), ("E", contract.equalizer), ("P", contract.slots), ("D", contract.device), ("looking", contract.looking),
+            ("S", contract.shell), ("E", contract.equalizer), ("P", contract.slots), ("D", contract.device), ("lists", contract.lists), ("looking", contract.looking),
         ]
         for (name, check) in all where areas.isEmpty || areas.contains(name) { check() }
         print(contract.failures == 0 ? "CONTRACT OK \(contract.checks)" : "CONTRACT FAILED \(contract.failures) of \(contract.checks)")
@@ -427,6 +432,49 @@ final class WriteContract {
         }
         press("Centre", window) { $0.setTrimLeft(0); $0.setTrimRight(0) }
         window.0.close()
+    }
+
+    private func lists() {
+        func twenty(_ rig: ShotRig) {
+            rig.controller.applyPreviewGroup(.b20)
+            rig.controller.bands = QxEqGroup.b20.defaultFreqs.map { QxEqBandValue(filter: .peak, freq: $0, gain: 0, q: 1) }
+        }
+        let states: [(String, (ShotRig) -> Void)] = [
+            ("free", { _ in }),
+            ("the gains follow", { rig in
+                rig.automation.previewSet(autoFit: true, following: true, base: (rig.controller.bands, rig.controller.preGain))
+            }),
+            ("a listening test runs", { $0.controller.beginEqSession() }),
+            ("the EQ is off", { $0.controller.eqEnabled = false }),
+        ]
+        for (name, change) in states {
+            let window = open(.equalizer, 1) { rig in
+                twenty(rig)
+                change(rig)
+            }
+            pull(window, beside: "Band 5 Q", by: -60, "20 bands, \(name)")
+            window.0.close()
+        }
+        let ten = open(.equalizer, 1)
+        check("ten bands fit without scrolling", ten.0.listTop == nil)
+        ten.0.close()
+        let slots = open(.presets, 0)
+        pull(slots, beside: "More actions for Preset 5", gap: 16, by: -60, "the slots")
+        slots.0.close()
+    }
+
+    private func pull(_ window: (Hand, QudelixController), beside name: String, gap beside: CGFloat = 9, by distance: CGFloat, _ what: String) {
+        let before = window.0.listTop ?? -1
+        let got = sent(window.1) {
+            guard window.0.hold(name, x: 1, beside: beside) else { return }
+            window.0.move(0, distance / 2)
+            window.0.move(0, distance / 2)
+            window.0.release()
+            window.0.wait(0.1)
+        }
+        let after = window.0.listTop ?? -1
+        check("the bar moves \(what)", before == 0 && after > 20, "\(before) to \(after)")
+        check("the bar sends nothing, \(what)", got.isEmpty, "\(got)")
     }
 
     private func looking() {

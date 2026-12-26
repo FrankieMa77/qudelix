@@ -49,7 +49,7 @@ struct AIPresetSection: View {
     }
 
     var body: some View {
-        ScrollView {
+        ListScroll(inset: 10) {
             VStack(alignment: .leading, spacing: 8) {
                 Fold(title: "Provider and key", summary: hasKey ? "Key saved" : "No key saved",
                      isOpen: providerOpen) {
@@ -65,7 +65,6 @@ struct AIPresetSection: View {
             .frame(width: Metric.content)
             .padding(.bottom, form.slotChoice == nil ? Metric.gap : 40)
         }
-        .scrollIndicators(.never)
         .onAppear {
             refreshKeyPresence()
             studio.refreshDossierInfo(for: headphoneName)

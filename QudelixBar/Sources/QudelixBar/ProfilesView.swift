@@ -21,14 +21,13 @@ struct ProfilesView: View {
                     .foregroundStyle(Tone.muted)
                     .frame(height: 30)
             } else {
-                ScrollView {
+                ListScroll(inset: 10) {
                     VStack(spacing: 0) {
                         ForEach(profileRules.rules) { rule in
                             ruleRow(rule)
                         }
                     }
                 }
-                .scrollIndicators(.never)
                 .frame(height: shownHeight)
             }
         }

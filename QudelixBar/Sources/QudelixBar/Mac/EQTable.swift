@@ -63,18 +63,17 @@ struct EQTable: View {
             .frame(height: 18)
             .accessibilityHidden(true)
             ScrollViewReader { proxy in
-                ScrollView {
+                ListScroll(inset: -6) {
                     VStack(spacing: 0) {
                         ForEach(0..<count, id: \.self) { row($0).id($0) }
                     }
+                    .disabled(locked)
                 }
-                .scrollIndicators(.never)
-                .frame(height: count > 10 ? 228 : 240)
+                .frame(height: 240)
                 .onChange(of: selected) { if let selected { proxy.scrollTo(selected) } }
             }
         }
         .frame(width: Metric.width, height: 258, alignment: .top)
-        .disabled(locked)
     }
 
     @ViewBuilder

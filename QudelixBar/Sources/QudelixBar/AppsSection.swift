@@ -75,7 +75,7 @@ struct AppsSection: View {
                 if !apps.enabled {
                     NoteBlock(Self.offNotice)
                 }
-                ScrollView {
+                ListScroll(inset: 10) {
                     VStack(alignment: .leading, spacing: 0) {
                         if rows.isEmpty {
                             Text(Self.emptyNotice)
@@ -89,7 +89,6 @@ struct AppsSection: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .scrollIndicators(.never)
                 .frame(maxHeight: .infinity, alignment: .top)
                 if blockedByLimit {
                     NoteBlock(Self.fullNotice)
