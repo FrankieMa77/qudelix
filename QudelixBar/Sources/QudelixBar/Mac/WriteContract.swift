@@ -206,7 +206,7 @@ final class WriteContract {
         controller.presetNames = [0: "Harman", 2: "Alder AR-5"]
         controller.loadPreset(2)
         let report = QxCmd.notification.rawValue
-        controller.debugIngest([8, UInt8(report >> 8), UInt8(report & 0xFF), 129, 0, 0, 0, 0, 2])
+        controller.debugIngest([8, UInt8(report >> 8), UInt8(report & 0xFF), 129, 0, 0, 0, 0, QxSlot.wire(2)])
         controller.volumeDb = -24
         controller.volumeMax = 0
         controller.muted = false
@@ -366,7 +366,9 @@ final class WriteContract {
             let follow = open(.equalizer, part) { rig in
                 rig.automation.previewSet(autoFit: true, following: true, base: (rig.controller.bands, rig.controller.preGain))
             }
-            locked(names, follow, "the gains follow the reference")
+            locked(names.filter { $0 != "10" && $0 != "20" }, follow, "the gains follow the reference")
+            let switched = sent(follow.1) { _ = follow.0.press("20") }
+            check("20 bands while the gains follow", switched.last == "setEqMode", "sent \(switched)")
             follow.0.close()
         }
     }

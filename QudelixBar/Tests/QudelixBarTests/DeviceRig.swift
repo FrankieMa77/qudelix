@@ -6,6 +6,8 @@ enum Wire {
         [UInt8(data.count + 2), UInt8(cmd.rawValue >> 8), UInt8(cmd.rawValue & 0xFF)] + data
     }
 
+    static func slotByte(_ slot: Int) -> UInt8 { slot == 255 ? 255 : UInt8(22 + slot) }
+
     static func notification(_ data: [UInt8]) -> [UInt8] { packet(.notification, data) }
 
     struct Bits {
@@ -46,7 +48,7 @@ enum Wire {
                               nameMask: Int = 0) -> [UInt8] {
         var cfg = Bits(byteCount: 4)
         cfg.put(0, 8)
-        cfg.put(slot, 8)
+        cfg.put(Int(slotByte(slot)), 8)
         cfg.put(enabled ? 1 : 0, 1)
         var names = Bits(byteCount: 4)
         names.put(nameMask, 20)
@@ -167,7 +169,7 @@ enum Wire {
     }
 
     static func presetChanged(group: UInt8, slot: Int) -> [UInt8] {
-        notification([129, group, 0, 0, 0, UInt8(slot)])
+        notification([129, group, 0, 0, 0, slotByte(slot)])
     }
 }
 

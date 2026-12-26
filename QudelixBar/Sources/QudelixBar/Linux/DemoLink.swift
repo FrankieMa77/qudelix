@@ -129,8 +129,9 @@ package final class DemoLink: QxLink {
         case .loadEqPreset:
             apply(load: data)
         case .saveEqPreset:
-            if let index = data.first {
-                lock.withLock { slots[Int(index)] = (livePreGain, liveBands) }
+            if data.count > 1 {
+                let index = QxSlot.index(Int(data[1]))
+                lock.withLock { slots[index] = (livePreGain, liveBands) }
             }
         case .setEqPresetName:
             apply(name: data)
@@ -159,7 +160,8 @@ package final class DemoLink: QxLink {
     }
 
     private func apply(load data: [UInt8]) {
-        guard let index = data.first.map(Int.init) else { return }
+        guard data.count > 1 else { return }
+        let index = QxSlot.index(Int(data[1]))
         lock.withLock {
             presetIndex = index
             if let slot = slots[index] {

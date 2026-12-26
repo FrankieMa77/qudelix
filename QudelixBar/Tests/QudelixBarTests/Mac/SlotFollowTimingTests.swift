@@ -78,11 +78,11 @@ final class SlotFollowTimingTests: XCTestCase {
         let b = await bench()
         b.c.loadPreset(5)
         await wait(b)
-        XCTAssertTrue(bar(b).contains("is empty"), bar(b))
+        XCTAssertTrue(bar(b).contains("did not load slot 6"), bar(b))
         b.c.loadPreset(2)
         run(b, 1)
         XCTAssertEqual(b.c.activePreset, 2)
-        XCTAssertFalse(bar(b).contains("is empty"), bar(b))
+        XCTAssertFalse(bar(b).contains("did not load slot 6"), bar(b))
         XCTAssertFalse(b.c.lastImportSummary?.contains("Nothing was loaded") ?? false, b.c.lastImportSummary ?? "")
     }
 
@@ -283,9 +283,8 @@ final class SlotFollowTimingTests: XCTestCase {
         b.sim.configSilent = true
         b.c.loadPreset(2)
         b.sim.advance(1000)
-        let t = b.sim.path.count
-        for _ in 0..<2 { run(b, 1) }
-        XCTAssertEqual(b.sim.path.count, t)
+        XCTAssertFalse(b.c.loadPending)
+        XCTAssertEqual(b.c.activePreset, 2)
         try? await Task.sleep(for: .milliseconds(2200))
         run(b, 6)
         XCTAssertEqual(b.c.activePreset, 2)
@@ -305,7 +304,7 @@ final class SlotFollowTimingTests: XCTestCase {
             XCTAssertEqual(b.c.activePreset, 2)
             XCTAssertTrue(base(b).matches(Session.slot3), "fit \(fit) trim \(trim)")
             XCTAssertFalse(b.a.autoFit)
-            XCTAssertFalse(b.c.lastImportSummary?.contains("is empty") ?? false, b.c.lastImportSummary ?? "")
+            XCTAssertFalse(b.c.lastImportSummary?.contains("did not load slot 6") ?? false, b.c.lastImportSummary ?? "")
             XCTAssertEqual(b.c.undoStack.count, undos + 1)
         }
     }
@@ -316,7 +315,7 @@ final class SlotFollowTimingTests: XCTestCase {
         b.c.debugIngest(Wire.notification([0x11, 2, 0x80, 2, 0, 0x1B, 1, 0, 0x3F, 0, 0, 0]))
         run(b, 3)
         XCTAssertEqual(b.c.activePreset, 2)
-        XCTAssertFalse(b.c.lastImportSummary?.contains("is empty") ?? false, b.c.lastImportSummary ?? "")
+        XCTAssertFalse(b.c.lastImportSummary?.contains("did not load slot 6") ?? false, b.c.lastImportSummary ?? "")
     }
 
     func testALostReadbackDoesNotStopTheTrimForever() async {
@@ -500,6 +499,7 @@ final class SlotFollowTimingTests: XCTestCase {
 
     func testAGoodLoadThatIsNeverAnsweredIsMarkedWhenTheReportComesLate() async {
         let b = await bench(trim: true)
+        b.sim.loadReportSilent = true
         b.sim.configSilent = true
         b.sim.pushesCurveAfterLoad = false
         let undos = b.c.undoStack.count
@@ -550,7 +550,7 @@ final class SlotFollowTimingTests: XCTestCase {
             b.c.loadPreset(5)
             await wait(b)
             run(b, 3)
-            XCTAssertTrue(b.c.lastImportSummary?.contains("is empty") ?? false, "fit \(fit) trim \(trim): \(b.c.lastImportSummary ?? "-")")
+            XCTAssertTrue(b.c.lastImportSummary?.contains("did not load slot 6") ?? false, "fit \(fit) trim \(trim): \(b.c.lastImportSummary ?? "-")")
             let ms = b.sim.path.last!.at - b.sim.path.first!.at
             XCTAssertEqual(b.sim.path.count, 1, "fit \(fit) trim \(trim): \(b.sim.path.count - 1) writes over \(ms) ms for a slot that is empty")
         }

@@ -25,7 +25,7 @@ enum QxSessionError: Error, CustomStringConvertible, Equatable {
         case .deviceBusy(let text):
             return text
         case .emptySlot(let index):
-            return "Slot \(index + 1) is empty on the 5K. Nothing was loaded."
+            return "The 5K did not load slot \(index + 1). Nothing was changed."
         }
     }
 }
@@ -426,7 +426,7 @@ final class QxSession {
     func savePreset(index: Int) async throws {
         try await perform {
             try self.checkSlot(index)
-            try self.transmit(.saveEqPreset, [UInt8(index)])
+            try self.transmit(.saveEqPreset, QxSlot.payload(index, group: self.eqGroup))
         }
     }
 
@@ -440,7 +440,7 @@ final class QxSession {
             }
             self.assembler.reset()
             let previous = self.state.eqPresetIdx
-            try self.transmit(.loadEqPreset, [UInt8(index)])
+            try self.transmit(.loadEqPreset, QxSlot.payload(index, group: self.eqGroup))
             self.state.eqPresetIdx = index
             return previous
         }
@@ -658,7 +658,7 @@ final class QxSession {
             guard group == eqGroup.rawValue else { return }
             switch data[0] {
             case 129:
-                if let value = QxPacket.notifiedValue(data) {
+                if let value = QxPacket.notifiedValue(data).map(QxSlot.index) {
                     state.eqPresetIdx = value
                     lastPresetStale = true
                     emit(Self.slotIndex(value).map { "preset \($0 + 1) is now active" }

@@ -47,7 +47,7 @@ enum QxDemoFrames {
     static func eqConfig(presetIndex: Int, enabled: Bool, nameMask: Int,
                          group: QxEqGroup = .user) -> [UInt8] {
         var groupCfg = [UInt8](repeating: 0, count: 4)
-        groupCfg[1] = UInt8(presetIndex)
+        groupCfg[1] = presetIndex == QxSlot.none ? 0xFF : QxSlot.wire(presetIndex)
         groupCfg[2] = enabled ? 1 : 0
         var names = [UInt8](repeating: 0, count: 4)
         names[0] = UInt8(nameMask & 0xFF)

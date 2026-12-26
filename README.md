@@ -173,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.7.2.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.3.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -181,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.2.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.3.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -746,6 +746,15 @@ than there.
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.3 — 2026-12-26
+
+- Loading and saving a slot use the right slot on the 5K. The app used to ask
+  for a factory preset instead of your own slot, so loading slot 3 played Bass
+  Booster, other slots did not load, and saving did not reach the slot.
+- A factory preset that is active on the 5K is no longer shown as one of your
+  slots.
+- 10 and 20 bands can be switched while Auto-fit or Auto-trim is on.
 
 ### 1.7.2 — 2026-12-26
 

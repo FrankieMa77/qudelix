@@ -21,6 +21,7 @@ final class TimedFiveK {
     var controller: QudelixController { rig.controller }
 
     var configSilent = false
+    var loadReportSilent = false
     var configBeforeLoad = false
     var losesReadbacks = false
     var pushesCurveAfterLoad = true
@@ -168,7 +169,8 @@ final class TimedFiveK {
             live.preGain = Double(Self.signed(data, 3)) / QxScale.gain
             edited("pre-gain")
         case .loadEqPreset:
-            let index = Int(data[0])
+            guard data.count == 2, data[0] == group.rawValue, data[1] >= 22 else { return }
+            let index = Int(data[1]) - 22
             if configBeforeLoad { answer([config()], after: 1) }
             now += Self.loadMs
             freeAt = max(freeAt, now)
@@ -176,14 +178,13 @@ final class TimedFiveK {
                 live = slot
                 current = index
                 path.append(Moment(at: now, curve: live, what: "slot \(index + 1)"))
-                answer([Wire.presetChanged(group: 2, slot: index)], after: 1)
+                if !loadReportSilent { answer([Wire.presetChanged(group: 2, slot: index)], after: 1) }
                 if pushesCurveAfterLoad { answer(readback(), after: 6) }
-            } else {
-                answer([Wire.notification([129, UInt8(index), 0, 0, 0, 2])], after: 1)
             }
         case .saveEqPreset:
-            slots[Int(data[0])] = live
-            current = Int(data[0])
+            guard data.count == 2, data[0] == group.rawValue, data[1] >= 22 else { return }
+            current = Int(data[1]) - 22
+            slots[current] = live
             answer([Wire.presetChanged(group: 2, slot: current)], after: 40)
         case .reqInitData:
             answer([Wire.initData()], after: 4)

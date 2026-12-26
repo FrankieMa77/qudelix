@@ -60,7 +60,7 @@ final class EQEditTests: XCTestCase {
     }
 
     private func notice(_ rig: DeviceRig, slot: Int) {
-        rig.controller.debugIngest(Wire.notification([0x81, rig.controller.eqGroup.rawValue, 0, 0, 0, UInt8(slot)]))
+        rig.controller.debugIngest(Wire.notification([0x81, rig.controller.eqGroup.rawValue, 0, 0, 0, Wire.slotByte(slot)]))
     }
 
     func testASecondTypedNumberSurvivesTheSlotBeingCleared() async {

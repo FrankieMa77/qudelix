@@ -350,7 +350,7 @@ final class EqEditorExtrasTests: XCTestCase {
         model.presets.updateActive()
         await settle(model)
         XCTAssertEqual(device.slots[2]?.bands[1].gain ?? 0, 7, accuracy: 0.001)
-        XCTAssertEqual(device.link.payloads(for: .saveEqPreset).last, [2])
+        XCTAssertEqual(device.link.payloads(for: .saveEqPreset).last?.last, QxSlot.wire(2))
 
         model.eq.setFollowing(true)
         XCTAssertFalse(model.presets.canUpdateActive)

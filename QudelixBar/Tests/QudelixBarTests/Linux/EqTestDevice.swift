@@ -82,7 +82,8 @@ final class EqTestDevice {
             group = data.first == 1 ? .b20 : .user
             bands = group.defaultFreqs.map { QxEqBandValue(filter: .peak, freq: $0, gain: 0, q: 1) }
         case .loadEqPreset:
-            let index = Int(data[0])
+            guard data.count == 2, data[0] == group.rawValue else { break }
+            let index = QxSlot.index(Int(data[1]))
             slotIndex = index
             if let slot = slots[index] {
                 preGain = slot.preGain
@@ -91,7 +92,8 @@ final class EqTestDevice {
         case .saveEqPreset:
             onSave?()
             guard !dropsSaves else { break }
-            slots[Int(data[0])] = (preGain, bands)
+            guard data.count == 2, data[0] == group.rawValue else { break }
+            slots[QxSlot.index(Int(data[1]))] = (preGain, bands)
         case .setEqPresetName:
             let index = Int(data[1])
             let end = min(Int(data[2]), data.count)
@@ -113,7 +115,7 @@ final class EqTestDevice {
 
     func notifyPreset(slot: Int) {
         slotIndex = slot
-        link.deliver(.notification, [129, group.rawValue, 0, 0, 0, UInt8(slot)])
+        link.deliver(.notification, [129, group.rawValue, 0, 0, 0, slot == 255 ? 255 : QxSlot.wire(slot)])
     }
 }
 

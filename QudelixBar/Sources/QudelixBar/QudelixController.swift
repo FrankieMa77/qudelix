@@ -1092,7 +1092,7 @@ final class QudelixController: ObservableObject {
         guard group == eqGroup.rawValue else { return }
             switch data[0] {
             case 129:
-                guard let slot = QxPacket.notifiedValue(data) else { break }
+                guard let slot = QxPacket.notifiedValue(data).map(QxSlot.index) else { break }
                 if loadPending { slotNamed(slot) } else { setActivePreset(slot) }
             case 130:
                 if let value = QxPacket.notifiedValue(data), Date() >= eqEnableEditUntil,
@@ -1411,7 +1411,7 @@ final class QudelixController: ObservableObject {
     private func slotNamed(_ slot: Int) {
         guard let at = pendingLoads.firstIndex(where: { $0.slot == slot }) else { return }
         namedSlot = slot
-        if slot != Int(eqGroup.rawValue) { confirmLoad(at: at) }
+        confirmLoad(at: at)
     }
 
     private func forgetLoadDoubt() {
@@ -1447,7 +1447,7 @@ final class QudelixController: ObservableObject {
             pendingLoads[0].before = load.before
         }
         awaitedSlots.removeAll { $0.slot == load.slot }
-        lastImportSummary = "Slot \(load.slot + 1) is empty on the 5K. Nothing was loaded."
+        lastImportSummary = "The 5K did not load slot \(load.slot + 1). Nothing was changed."
         if pendingLoads.isEmpty { settleLoad() }
     }
 
@@ -1803,7 +1803,7 @@ final class QudelixController: ObservableObject {
         mutedBands = [:]
         pendingLoads.append(PendingLoad(slot: index, automatic: automatic, before: before))
         awaitLoadAnswer()
-        transportSend(.loadEqPreset, [UInt8(index)])
+        transportSend(.loadEqPreset, QxSlot.payload(index, group: eqGroup))
         transportSend(.reqDevConfig, [QxConfigMask.sys2 | QxConfigMask.eq])
         return true
     }
@@ -1875,7 +1875,7 @@ final class QudelixController: ObservableObject {
     func savePreset(_ index: Int) {
         guard canWriteEq, !refuseDuringSession(),
               (0..<Self.presetCount).contains(index) else { return }
-        let saved = commitToFlash { transportSend(.saveEqPreset, [UInt8(index)]) }
+        let saved = commitToFlash { transportSend(.saveEqPreset, QxSlot.payload(index, group: eqGroup)) }
         guard saved else { return }
         activePreset = index
         sourceSlot = index

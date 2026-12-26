@@ -182,7 +182,7 @@ enum QxStatusParser {
         if applies {
             var r = QxBitReader(Array(d[start..<start + 4]))
             r.skip(8)
-            state.eqPresetIdx = r.read(8)
+            state.eqPresetIdx = QxSlot.index(r.read(8))
             state.eqEnabled = r.read(1) == 1
             var n = QxBitReader(Array(d[start + 4..<start + 8]))
             state.presetNameMask = n.read(20)

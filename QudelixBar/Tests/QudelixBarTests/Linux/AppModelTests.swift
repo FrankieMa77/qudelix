@@ -546,7 +546,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertGreaterThan(seen.count, before)
         link.deliver(.notification, [130, 0, 0, 0, 0, 0])
         await until("eq off") { model.state.status?.eqEnabled == false }
-        link.deliver(.notification, [129, 0, 0, 0, 0, 4])
+        link.deliver(.notification, [129, 0, 0, 0, 0, 26])
         await until("slot 5") { model.state.status?.activePresetIndex == 4 }
         await model.shutdown()
     }
@@ -560,7 +560,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.state.status?.activePresetName, "Slot 3")
         XCTAssertEqual(model.state.status?.activePresetLabel, "3 — Slot 3")
         XCTAssertEqual(model.state.status?.eqType, "PEQ")
-        link.deliver(.notification, [129, 0, 0, 0, 0, 6])
+        link.deliver(.notification, [129, 0, 0, 0, 0, 28])
         await until("slot 7 named") { model.state.status?.activePresetName == "Slot 7" }
         await model.shutdown()
     }

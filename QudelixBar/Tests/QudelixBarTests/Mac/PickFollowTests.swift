@@ -440,7 +440,7 @@ final class PickFollowTests: XCTestCase {
 
     func testTheReportIsReadFromItsLastByte() async {
         let (sim, c, _) = await make()
-        sim.rig.ingest([Wire.notification([129, 0, 0, 0, 0, 2])])
+        sim.rig.ingest([Wire.notification([129, 0, 0, 0, 0, 24])])
         XCTAssertEqual(c.activePreset, 2)
         sim.rig.ingest([Wire.notification([129, 0, 0, 0, 0, 255])])
         XCTAssertNotEqual(c.activePreset, 0)
@@ -487,11 +487,11 @@ final class PickFollowTests: XCTestCase {
         StripContent.make(ShellFacts(controller: c))
     }
 
-    private let emptyNote = "Slot 6 is empty on the 5K. Nothing was loaded."
+    private let emptyNote = "The 5K did not load slot 6. Nothing was changed."
 
     func testTheRealReportsAreReadAsFourByteNumbers() async {
         let (sim, c, _) = await make(current: 1)
-        realReport(sim, "81 00 00 00 00 02")
+        realReport(sim, "81 00 00 00 00 18")
         XCTAssertEqual(c.activePreset, 2)
         realReport(sim, "81 00 00 00 00 ff")
         XCTAssertNil(c.activePreset)
@@ -509,7 +509,7 @@ final class PickFollowTests: XCTestCase {
     func testASlotAbove20IsNoSlotOfOursAndTheCurveIsReadAgain() async {
         let (sim, c, _) = await make(current: 2)
         c.clearSendTrace()
-        realReport(sim, "81 00 00 00 00 1b")
+        realReport(sim, "81 00 00 00 00 2a")
         XCTAssertNil(c.activePreset)
         XCTAssertNil(c.sourceSlot)
         XCTAssertTrue(c.sendTrace.contains { $0.contains("reqEqPreset") }, "\(c.sendTrace)")
@@ -615,7 +615,7 @@ final class PickFollowTests: XCTestCase {
         c.loadPreset(0)
         await refused(sim)
         XCTAssertEqual(c.activePreset, 2)
-        XCTAssertEqual(c.lastImportSummary, "Slot 1 is empty on the 5K. Nothing was loaded.")
+        XCTAssertEqual(c.lastImportSummary, "The 5K did not load slot 1. Nothing was changed.")
     }
 
     func testARefusedLoadKeepsAutoFitOnAndFollowing() async {

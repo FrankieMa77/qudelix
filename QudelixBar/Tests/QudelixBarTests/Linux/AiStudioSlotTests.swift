@@ -174,7 +174,7 @@ final class AiStudioSlotTests: XCTestCase {
         let sent = device.link.sentCommands
         XCTAssertEqual(device.link.payloads(for: .setEqBandParam).count, 10)
         XCTAssertEqual(device.link.payloads(for: .saveEqPreset).count, 1)
-        XCTAssertEqual(device.link.payloads(for: .saveEqPreset).first?.contains(1), true)
+        XCTAssertEqual(device.link.payloads(for: .saveEqPreset).first?.last, QxSlot.wire(1))
         let applied = sent.firstIndex(of: .setEqBandParam)
         let saved = sent.firstIndex(of: .saveEqPreset)
         XCTAssertNotNil(applied)

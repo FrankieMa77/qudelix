@@ -102,7 +102,7 @@ final class SimFiveK {
     }
 
     private func report(_ first: Int, _ value: Int) {
-        outbox.append(Wire.notification([129, UInt8(first), 0, 0, 0, UInt8(value)]))
+        outbox.append(Wire.notification([129, UInt8(first), 0, 0, 0, Wire.slotByte(value)]))
     }
 
     private func load(_ index: Int) {
@@ -111,8 +111,6 @@ final class SimFiveK {
             current = index
             path.append(live)
             report(Int(group.rawValue), index)
-        } else {
-            report(index, Int(group.rawValue))
         }
     }
 
@@ -142,11 +140,14 @@ final class SimFiveK {
             live.preGain = Double(Self.signed(data, 3)) / QxScale.gain
             edited()
         case .loadEqPreset:
-            load(Int(data[0]))
+            guard data.count == 2, data[0] == group.rawValue, data[1] >= 22 else { return }
+            load(Int(data[1]) - 22)
         case .saveEqPreset:
-            slots[Int(data[0])] = live
+            guard data.count == 2, data[0] == group.rawValue, data[1] >= 22 else { return }
+            let index = Int(data[1]) - 22
+            slots[index] = live
             if marksSavedSlot {
-                current = Int(data[0])
+                current = index
                 report(Int(group.rawValue), current)
             }
         case .reqEqPreset:

@@ -197,7 +197,7 @@ extension QxFixtures {
             guard let link else { return }
             switch cmd {
             case .loadEqPreset:
-                slot = Int(data.first ?? 255)
+                slot = data.count == 2 ? QxSlot.index(Int(data[1])) : 255
             case .reqInitData:
                 link.deliver(.rspInitData, initData)
             case .reqDevStatus:
@@ -652,10 +652,10 @@ final class QxSessionTests: XCTestCase {
         XCTAssertEqual(link.payload(for: .setEqEnable), [0, 0])
         link.clearSends()
         try await session.savePreset(index: 7)
-        XCTAssertEqual(link.payload(for: .saveEqPreset), [7])
+        XCTAssertEqual(link.payload(for: .saveEqPreset), [0, 29])
         link.clearSends()
         _ = try await session.loadPreset(index: 11)
-        XCTAssertEqual(link.payload(for: .loadEqPreset), [11])
+        XCTAssertEqual(link.payload(for: .loadEqPreset), [0, 33])
         XCTAssertEqual(link.payload(for: .reqEqPreset), [QxEqGroup.user.requestMask])
         link.clearSends()
         try await session.saveAll()
@@ -709,7 +709,7 @@ final class QxSessionTests: XCTestCase {
         let stream = session.notifications()
         var iterator = stream.makeAsyncIterator()
         try await Task.sleep(nanoseconds: 50_000_000)
-        link.deliver(.notification, [129, 0, 0, 0, 0, 6])
+        link.deliver(.notification, [129, 0, 0, 0, 0, 28])
         let line = await iterator.next()
         XCTAssertEqual(line, "preset 7 is now active")
     }

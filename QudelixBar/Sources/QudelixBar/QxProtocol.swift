@@ -230,6 +230,17 @@ enum QxEq {
     static let defaultFreqs = QxEqGroup.user.defaultFreqs
 }
 
+enum QxSlot {
+    static let firstOwn = 22
+    static let none = 255
+
+    static func wire(_ slot: Int) -> UInt8 { UInt8(clamping: firstOwn + slot) }
+
+    static func payload(_ slot: Int, group: QxEqGroup) -> [UInt8] { [group.rawValue, wire(slot)] }
+
+    static func index(_ raw: Int) -> Int { raw == none ? none : raw - firstOwn }
+}
+
 enum QxPacket {
     static func payload(_ cmd: QxCmd, _ data: [UInt8] = []) -> [UInt8] {
         [UInt8(cmd.rawValue >> 8), UInt8(cmd.rawValue & 0xFF)] + data
