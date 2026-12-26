@@ -173,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.7.0.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.1.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -181,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.0.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.1.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -746,6 +746,36 @@ than there.
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.1 — 2026-12-26
+
+Presets, slots, Auto-fit and Auto-trim, checked against the log of a real 5K.
+
+- A slot, preset or import you pick stays. Auto-fit with a headphone curve used
+  to replace it within a second; now it turns itself off and says so. A result
+  you keep in Tune stays too.
+- Auto-trim trims the curve you picked, and never trims it twice.
+- The app reads the active slot correctly. It used to believe slot 1 was active,
+  so Update could write to the wrong slot. Update now writes to the slot the
+  curve came from.
+- A slot the 5K does not load is no longer shown as loaded.
+- Saving over any slot asks first, also when the slot has no name.
+- Saving and switching the EQ no longer swap the curve a few seconds later.
+- Applying, undoing and resetting lower the level before they raise any band.
+- Undo and Redo work while Auto-fit or Auto-trim is on, and one drag is one step.
+- Fit works by itself only when the headphone name matches exactly. Otherwise it
+  lists the closest models.
+- A second value typed right after the first is no longer dropped.
+- A file with separate left and right sections is no longer added together.
+- An automatic profile no longer replaces a slot you just picked, and the slot
+  it loads on connect stays.
+- Time on battery no longer includes time on the charger.
+- Tones lowers the pre-gain when its result needs it, and says that it replaces
+  your band gains.
+- Music, Movie and Theater change only the room and keep your other sound
+  settings.
+- A listening test stops when the 5K changes its slot, and leaves the new curve
+  alone.
 
 ### 1.7.0 — 2026-12-25
 
