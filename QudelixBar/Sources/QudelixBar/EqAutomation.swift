@@ -219,7 +219,7 @@ final class EqAutomation: ObservableObject {
     }
 
     var wantsFollow: Bool {
-        (autoFit && currentReference != nil) || autoTrimOn
+        referenceActive || autoTrimOn
     }
 
     var sessionsActive: Bool { controller.byEarSessionActive }
