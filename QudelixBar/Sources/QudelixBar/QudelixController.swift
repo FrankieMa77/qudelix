@@ -1443,6 +1443,8 @@ final class QudelixController: ObservableObject {
 
     private var lastPresetRefresh = Date.distantPast
 
+    func requestCurve() { refreshPresetFromDevice() }
+
     private func refreshPresetFromDevice() {
         guard canWrite, pendingGroup == nil, pendingEqMode == nil else { return }
         let wait = 1 - Date().timeIntervalSince(lastPresetRefresh)

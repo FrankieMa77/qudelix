@@ -42,6 +42,7 @@ protocol EqAutomationHost: AnyObject {
     func flushPendingEqSends()
     func flushEqSendsBlockingNow()
     func commitPendingSave() -> Bool
+    func requestCurve()
     func announce(_ note: String)
 }
 

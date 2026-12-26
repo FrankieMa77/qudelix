@@ -159,6 +159,8 @@ final class LinuxEqHost: EqAutomationHost, TuneHost {
 
     func commitPendingSave() -> Bool { app.commitPendingSave() }
 
+    func requestCurve() { app.eq.reloadFromDevice() }
+
     func flushPendingEqSends() {}
 
     func flushEqSendsBlockingNow() {}

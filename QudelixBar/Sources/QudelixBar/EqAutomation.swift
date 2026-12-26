@@ -96,6 +96,9 @@ final class EqAutomation: ObservableObject {
 
     static let pickedNote = "Auto-fit is off so you hear what you picked."
     static let oldReadbackTicks = 2
+    static let readbackRetryTicks = 4
+    static let readbackFailTicks = 8
+    static let noCurveReason = "The 5K did not send its EQ"
     static let echoToleranceDb = 0.5
     static let echoWindow: TimeInterval = 3
     static let recentLimit = 6
@@ -134,6 +137,7 @@ final class EqAutomation: ObservableObject {
     private var engagePending = true
     private var awaitingReadback = false
     private var slotLoad: SlotLoad?
+    private var readbackWait = 0
     private var health = ReferenceFollower.FollowHealth()
     private var previousGains: [Double]?
     private var lastKey: TargetKey?
@@ -486,6 +490,7 @@ final class EqAutomation: ObservableObject {
         hasWritten = false
         lastWritten = nil
         recent.removeAll()
+        readbackWait = 0
         awaitingReadback = true
     }
 
@@ -637,13 +642,22 @@ final class EqAutomation: ObservableObject {
             if suspended, hasWritten { writeBaseBack() }
             return
         }
+        if awaitingReadback {
+            awaitCurve()
+            return
+        }
         setWaiting(nil)
-        guard !awaitingReadback else { return }
         if base == nil { rebase(controller.bands, controller.preGain) }
         observeController()
         guard base != nil, !awaitingReadback else { return }
         if !hasWritten, !controller.commitPendingSave() { return }
         followStep()
+    }
+
+    private func awaitCurve() {
+        readbackWait += 1
+        if readbackWait == Self.readbackRetryTicks { controller.requestCurve() }
+        setWaiting(readbackWait >= Self.readbackFailTicks ? Self.noCurveReason : nil)
     }
 
     private func setWaiting(_ reason: String?) {
