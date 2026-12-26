@@ -685,7 +685,8 @@ final class QudelixController: ObservableObject {
                               name: eqSourceName, mutedBands: held?.muted ?? mutedBands,
                               deviceIdentity: deviceIdentity,
                               activePreset: slotReportSeen ? activePreset ?? sourceSlot
-                                                           : eqSnapshot?.activePreset)
+                                                           : eqSnapshot?.activePreset,
+                              slotIntact: slotReportSeen ? activePreset != nil : eqSnapshot?.slotIntact)
         guard snap != eqSnapshot else { return }
         eqSnapshots.set(snap)
         EqSnapshotFile.save(eqSnapshots, to: eqSnapshotURL)
@@ -714,6 +715,7 @@ final class QudelixController: ObservableObject {
         if activePreset == nil, presetRead, let snap = eqSnapshot, snap.bands.count == bandCount,
            snap.matches(bands: bands, preGain: preGain) {
             sourceSlot = snap.activePreset
+            markSlotAgain(snap)
         }
         guard let snap = eqSnapshot,
               snap.bands.count == bandCount,
@@ -738,10 +740,19 @@ final class QudelixController: ObservableObject {
         }
         if eqEnabled != snap.enabled { setEqEnabled(snap.enabled, persistToFlash: false) }
         sourceSlot = snap.activePreset
+        markSlotAgain(snap)
         lastImportSummary = "Restored your last EQ"
             + (snap.name.map { ": \($0)" } ?? "")
         onBaseEvent?(.restore)
         return true
+    }
+
+    private func markSlotAgain(_ snap: EqSnapshot) {
+        guard snap.slotIntact == true, activePreset == nil, let slot = snap.activePreset else { return }
+        activePreset = slot
+        slotEdited = false
+        deviceSlotCustom = true
+        wroteOnOurOwn = true
     }
 
     private func awaitSlotReport() {

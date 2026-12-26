@@ -13,6 +13,8 @@ struct EqSnapshot: Codable, Equatable {
 
     var activePreset: Int?
 
+    var slotIntact: Bool?
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         groupRaw = try c.decode(UInt8.self, forKey: .groupRaw)
@@ -23,11 +25,13 @@ struct EqSnapshot: Codable, Equatable {
         mutedBands = try c.decodeIfPresent([Int: QxFilter].self, forKey: .mutedBands) ?? [:]
         deviceIdentity = try c.decodeIfPresent(String.self, forKey: .deviceIdentity)
         activePreset = try c.decodeIfPresent(Int.self, forKey: .activePreset)
+        slotIntact = try c.decodeIfPresent(Bool.self, forKey: .slotIntact)
     }
 
     init(groupRaw: UInt8, bands: [QxEqBandValue], preGain: Double,
          enabled: Bool, name: String? = nil, mutedBands: [Int: QxFilter] = [:],
-         deviceIdentity: String? = nil, activePreset: Int? = nil) {
+         deviceIdentity: String? = nil, activePreset: Int? = nil, slotIntact: Bool? = nil) {
+        self.slotIntact = slotIntact
         self.deviceIdentity = deviceIdentity
         self.activePreset = activePreset
         self.groupRaw = groupRaw
