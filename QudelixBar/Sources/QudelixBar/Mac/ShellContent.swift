@@ -303,7 +303,14 @@ struct BarMessage: Equatable {
         summary.components(separatedBy: " \u{00B7} ").first { $0.hasPrefix("Applied ") }
     }
 
+    private static func pickNote(_ summary: String) -> BarMessage {
+        let dropped = summary.components(separatedBy: " \u{00B7} ").first { $0.contains("band(s) dropped") }
+        let text = dropped.map { EqAutomation.pickedNote + " " + $0 + "." } ?? EqAutomation.pickedNote
+        return BarMessage(kind: .summary, text: text, detail: summary == text ? "" : summary)
+    }
+
     private static func result(_ summary: String) -> BarMessage {
+        if summary.contains(EqAutomation.pickedNote) { return pickNote(summary) }
         let first = firstSentence(summary)
         if first == summary {
             if summary.count <= shownWhole || fitsTwoLines(summary) {

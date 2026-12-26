@@ -188,6 +188,7 @@ final class QxSession {
 
     static let linkStopWait: TimeInterval = 2
     static let loadSettleNanoseconds: UInt64 = 150_000_000
+    static let loadRecheckNanoseconds: UInt64 = 300_000_000
     static let loadAnswerWait: TimeInterval = 2
 
     var isConnected: Bool { link.isConnected }
@@ -456,17 +457,25 @@ final class QxSession {
     }
 
     private func confirmLoad(_ index: Int, previous: Int?) async throws {
+        try await askAboutLoad()
+        if await read({ self.state.eqPresetIdx != index }) {
+            try? await Task.sleep(nanoseconds: Self.loadRecheckNanoseconds)
+            try await askAboutLoad()
+        }
+        try await perform {
+            guard self.state.eqPresetIdx != index else { return }
+            self.state.eqPresetIdx = previous
+            throw QxSessionError.emptySlot(index)
+        }
+    }
+
+    private func askAboutLoad() async throws {
         let start = try await perform { () -> Int in
             let epoch = self.configEpoch
             try self.transmit(.reqDevConfig, [QxConfigMask.sys2 | QxConfigMask.eq])
             return epoch
         }
         try? await wait("the load answer", timeout: Self.loadAnswerWait) { self.configEpoch > start }
-        try await perform {
-            guard self.state.eqPresetIdx != index else { return }
-            self.state.eqPresetIdx = previous
-            throw QxSessionError.emptySlot(index)
-        }
     }
 
     func renamePreset(index: Int, name: String) async throws {

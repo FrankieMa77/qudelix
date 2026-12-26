@@ -372,6 +372,9 @@ final class QudelixController: ObservableObject {
         loadLanded = false
         loadWait?.cancel()
         loadWait = nil
+        forgetLoadDoubt()
+        namedSlot = nil
+        unanswered = nil
         trailingRefresh?.cancel()
         trailingRefresh = nil
     }
@@ -388,6 +391,7 @@ final class QudelixController: ObservableObject {
     private func step(from source: inout [EqEdit], to destination: inout [EqEdit]) {
         guard canWriteEq, !byEarSessionActive, var entry = source.popLast() else { return }
         onUserPick?()
+        lastImportSummary = nil
         var here = currentEqEdit
         here.label = entry.label
         destination.append(here)
@@ -453,12 +457,24 @@ final class QudelixController: ObservableObject {
         var wroteOnOurOwn: Bool
         var deviceSlotCustom: Bool
         var restoreOpen: Bool
+        var bands: [QxEqBandValue]
+        var preGain: Double
     }
 
     private var pendingLoads: [PendingLoad] = []
     private var loadLanded = false
     private var landedAutomatically = false
     private var loadWait: Task<Void, Never>?
+    private var loadDoubt = LoadDoubt.none
+    private var loadRecheck: Task<Void, Never>?
+    private var namedSlot: Int?
+    private var unanswered: (slot: Int, automatic: Bool, serial: Int)?
+    private var readingAskedConfig = false
+    var loadRecheckWait: TimeInterval = 0.3
+
+    private enum LoadDoubt { case none, waiting, asked }
+
+    static let unansweredText = "The 5K did not answer."
     var loadPending: Bool { !pendingLoads.isEmpty }
     private static let slotEchoWait: TimeInterval = 2
     private var snapshotWork: DispatchWorkItem?
@@ -542,6 +558,10 @@ final class QudelixController: ObservableObject {
         let persist = DispatchWorkItem { [weak self] in
             guard let self, self.canWrite else { return }
             self.saveAllWork = nil
+            if self.loadPending, self.baseProvider?() != nil {
+                self.armSaveAll()
+                return
+            }
             guard self.mutedBands.isEmpty, !self.byEarSessionActive else {
                 self.saveWasPending = true
                 return
@@ -560,6 +580,7 @@ final class QudelixController: ObservableObject {
         holdingMutes = true
         defer { holdingMutes = false }
         let following = baseProvider?()
+        if following != nil, loadPending { return false }
         if let base = following {
             writeFollowed(bands: base.bands, preGain: base.preGain)
             let restored = Self.sameQuantized(bands, base.bands)
@@ -1061,7 +1082,9 @@ final class QudelixController: ObservableObject {
             applyState()
         case .rspDevConfig:
             _ = QxStatusParser.parseDevConfig(data, into: &state)
+            readingAskedConfig = true
             applyState()
+            readingAskedConfig = false
         case .rspEqPreset, .rspEqPresetL, .rspEqPresetH:
             if assembler.ingest(data) {
                 let preset = QxUserEqPreset.decode(assembler.buffer, group: eqGroup)
@@ -1085,7 +1108,8 @@ final class QudelixController: ObservableObject {
         guard group == eqGroup.rawValue else { return }
             switch data[0] {
             case 129:
-                if !loadPending, let slot = QxPacket.notifiedValue(data) { setActivePreset(slot) }
+                guard let slot = QxPacket.notifiedValue(data) else { break }
+                if loadPending { slotNamed(slot) } else { setActivePreset(slot) }
             case 130:
                 if let value = QxPacket.notifiedValue(data), Date() >= eqEnableEditUntil,
                    eqEnabled != (value != 0) {
@@ -1198,7 +1222,11 @@ final class QudelixController: ObservableObject {
             eqEnabled = en
         }
         if let idx = state.eqPresetIdx, eqCfgApplies {
-            if loadPending { answerLoad(idx) } else { setActivePreset(idx) }
+            if loadPending {
+                answerLoad(idx, asked: readingAskedConfig)
+            } else {
+                setActivePreset(idx)
+            }
         }
         if let f = state.dacFilterType, Date() >= dacFilterEditUntil, f != dacFilterType {
             dacFilterType = f
@@ -1316,6 +1344,10 @@ final class QudelixController: ObservableObject {
     private func setActivePreset(_ idx: Int) {
         let alreadyReported = slotReportSeen
         slotReportSeen = true
+        if let late = unanswered, late.slot == idx, late.serial == editSerial {
+            landLate(idx, automatic: late.automatic)
+            return
+        }
         defer { restoreIfNeeded() }
         if idx == 255 {
             foreignSlot = nil
@@ -1357,6 +1389,8 @@ final class QudelixController: ObservableObject {
 
     private func deviceChangedTheCurve() {
         if byEarSessionActive { curveCameFromDevice = true }
+        unanswered = nil
+        lastImportSummary = nil
         onUserPick?()
     }
 
@@ -1375,25 +1409,102 @@ final class QudelixController: ObservableObject {
         }
     }
 
-    private func answerLoad(_ idx: Int) {
-        guard loadPending else { return }
-        let load = pendingLoads.removeFirst()
+    private func answerLoad(_ idx: Int, asked: Bool) {
+        guard let load = pendingLoads.first else { return }
         if idx == load.slot || (idx == 255 && slotEdited) {
-            loadLanded = true
-            landedAutomatically = load.automatic
-        } else {
-            if pendingLoads.isEmpty {
-                putBack(load.before)
-            } else {
-                pendingLoads[0].before = load.before
+            confirmLoad(at: 0)
+        } else if let later = pendingLoads.firstIndex(where: { $0.slot == idx }) {
+            confirmLoad(at: later)
+        } else if asked {
+            switch loadDoubt {
+            case .none: askAboutTheLoadAgain()
+            case .waiting: break
+            case .asked: refuseLoad()
             }
-            awaitedSlots.removeAll { $0.slot == load.slot }
-            lastImportSummary = "Slot \(load.slot + 1) is empty on the 5K. Nothing was loaded."
         }
+    }
+
+    private func slotNamed(_ slot: Int) {
+        guard let at = pendingLoads.firstIndex(where: { $0.slot == slot }) else { return }
+        namedSlot = slot
+        if slot != Int(eqGroup.rawValue) { confirmLoad(at: at) }
+    }
+
+    private func forgetLoadDoubt() {
+        loadRecheck?.cancel()
+        loadRecheck = nil
+        loadDoubt = .none
+    }
+
+    private func askAboutTheLoadAgain() {
+        loadDoubt = .waiting
+        loadRecheck = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(self?.loadRecheckWait ?? 0))
+            guard let self, !Task.isCancelled, self.loadPending else { return }
+            self.loadDoubt = .asked
+            self.transportSend(.reqDevConfig, [QxConfigMask.sys2 | QxConfigMask.eq])
+        }
+    }
+
+    private func confirmLoad(at index: Int) {
+        forgetLoadDoubt()
+        loadLanded = true
+        landedAutomatically = pendingLoads[index].automatic
+        pendingLoads.removeFirst(index + 1)
         if pendingLoads.isEmpty { settleLoad() }
     }
 
-    private func putBack(_ before: BeforeLoad) {
+    private func refuseLoad() {
+        forgetLoadDoubt()
+        let load = pendingLoads.removeFirst()
+        if pendingLoads.isEmpty {
+            putBack(load.before)
+        } else {
+            pendingLoads[0].before = load.before
+        }
+        awaitedSlots.removeAll { $0.slot == load.slot }
+        lastImportSummary = "Slot \(load.slot + 1) is empty on the 5K. Nothing was loaded."
+        if pendingLoads.isEmpty { settleLoad() }
+    }
+
+    private func giveUpOnLoad() {
+        guard let first = pendingLoads.first, let last = pendingLoads.last else { return }
+        if namedSlot == last.slot,
+           !Self.sameQuantized(bands, last.before.bands) || abs(preGain - last.before.preGain) > 0.05 {
+            confirmLoad(at: pendingLoads.count - 1)
+            return
+        }
+        forgetLoadDoubt()
+        pendingLoads = []
+        awaitedSlots.removeAll { $0.slot == last.slot }
+        restoreMarks(first.before)
+        lastImportSummary = Self.unansweredText
+        unanswered = (last.slot, last.automatic, editSerial)
+        settleLoad()
+        assembler.reset()
+        transportSend(.reqEqPreset, [eqGroup.requestMask])
+    }
+
+    private func landLate(_ slot: Int, automatic: Bool) {
+        unanswered = nil
+        if lastImportSummary == Self.unansweredText { lastImportSummary = nil }
+        if !automatic { onUserPick?() }
+        activePreset = slot
+        sourceSlot = slot
+        foreignSlot = nil
+        slotEdited = false
+        wroteOnOurOwn = false
+        deviceSlotCustom = false
+        eqSourceName = presetLabel(slot)
+        sourceCurve = nil
+        sourcePreGain = nil
+        mutedBands = [:]
+        assembler.reset()
+        transportSend(.reqEqPreset, [eqGroup.requestMask])
+        onBaseEvent?(automatic ? .profileLoad : .slotLoad)
+    }
+
+    private func restoreMarks(_ before: BeforeLoad) {
         let edit = before.edit
         activePreset = edit.activePreset
         sourceSlot = edit.sourceSlot
@@ -1403,11 +1514,15 @@ final class QudelixController: ObservableObject {
         sourceCurve = edit.sourceCurve
         sourcePreGain = edit.sourcePreGain
         mutedBands = edit.mutedBands
-        undoStack = before.undo
-        redoStack = before.redo
         wroteOnOurOwn = before.wroteOnOurOwn
         deviceSlotCustom = before.deviceSlotCustom
         lastEditLabel = ""
+    }
+
+    private func putBack(_ before: BeforeLoad) {
+        restoreMarks(before)
+        undoStack = before.undo
+        redoStack = before.redo
         if before.restoreOpen {
             restoreDecidedGroups.remove(eqGroup.rawValue)
             restoreIfNeeded()
@@ -1429,10 +1544,7 @@ final class QudelixController: ObservableObject {
         loadWait = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.slotEchoWait))
             guard let self, !Task.isCancelled, self.loadPending else { return }
-            self.landedAutomatically = self.pendingLoads.last?.automatic ?? false
-            self.pendingLoads = []
-            self.loadLanded = true
-            self.settleLoad()
+            self.giveUpOnLoad()
         }
     }
 
@@ -1647,7 +1759,7 @@ final class QudelixController: ObservableObject {
         guard Date().timeIntervalSince(lastEqModeSend) > 0.3 else { return }
         lastEqModeSend = Date()
         flushPendingEqSends()
-        if let base = baseProvider?() {
+        if !loadPending, let base = baseProvider?() {
             writeFollowed(bands: base.bands, preGain: base.preGain)
             flushPendingEqSends()
             onFlashCommitted?()
@@ -1678,14 +1790,15 @@ final class QudelixController: ObservableObject {
               (0..<Self.presetCount).contains(index) else { return false }
         if !automatic { onUserPick?() }
         editSerial += 1
-        let followed = baseProvider?()
-        if let base = followed {
-            writeFollowed(bands: base.bands, preGain: base.preGain)
-        }
         flushPendingEqSends()
+        lastImportSummary = nil
+        unanswered = nil
+        namedSlot = nil
+        if !loadPending { forgetLoadDoubt() }
         let before = BeforeLoad(edit: currentEqEdit, undo: undoStack, redo: redoStack,
                                 wroteOnOurOwn: wroteOnOurOwn, deviceSlotCustom: deviceSlotCustom,
-                                restoreOpen: !restoreDecidedGroups.contains(eqGroup.rawValue))
+                                restoreOpen: !restoreDecidedGroups.contains(eqGroup.rawValue),
+                                bands: bands, preGain: preGain)
         restoreDecidedGroups.insert(eqGroup.rawValue)
         if presetRead { checkpoint("load \(presetLabel(index))", discrete: true) }
         eqSourceName = presetLabel(index)
@@ -1696,7 +1809,7 @@ final class QudelixController: ObservableObject {
         sourceSlot = index
         foreignSlot = nil
         slotEdited = false
-        wroteOnOurOwn = followed != nil
+        wroteOnOurOwn = false
         deviceSlotCustom = false
         awaitSlotEcho(index, marks: false)
         mutedBands = [:]
