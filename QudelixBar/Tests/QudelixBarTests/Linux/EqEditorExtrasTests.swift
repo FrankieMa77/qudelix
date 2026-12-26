@@ -305,8 +305,8 @@ final class EqEditorExtrasTests: XCTestCase {
     }
 
     @MainActor
-    func testSavingAnImportedCurveNamesTheSlotAfterTheSourceOnlyWhileUnchanged() async {
-        let device = EqTestDevice(slot: 0, names: [0: "Flat"])
+    func testSavingAnImportedCurveNamesAnEmptySlotAfterTheSourceAndKeepsAnExistingNameOnceEdited() async {
+        let device = EqTestDevice(slot: 0, names: [0: "Flat", 5: "Vocal"])
         let model = await open(device)
         model.eq.importText("Preamp: -2 dB\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1.0\n", named: "Studio cans")
         await settle(model)
@@ -322,13 +322,17 @@ final class EqEditorExtrasTests: XCTestCase {
         await settle(model)
         model.presets.save(slot: 6)
         await settle(model)
-        XCTAssertNil(device.names[6])
+        XCTAssertEqual(device.names[6], "Studio cans")
         XCTAssertNotNil(device.slots[6])
+        model.presets.save(slot: 5)
+        await settle(model)
+        XCTAssertEqual(device.names[5], "Vocal")
+        XCTAssertNotNil(device.slots[5])
         await model.shutdown()
     }
 
     @MainActor
-    func testSaveToSlotAsksForEverySlotAndUpdateOverwritesTheActiveOne() async {
+    func testSaveToSlotAsksForEverySlotAndUpdateOverwritesTheLastSavedOne() async {
         let device = EqTestDevice(slot: 2, names: [2: "Warm", 5: "Vocal"])
         let model = await open(device)
         let prompt = model.presets.requestSave(slot: 5)
@@ -345,12 +349,13 @@ final class EqEditorExtrasTests: XCTestCase {
         XCTAssertNotNil(device.slots[7])
 
         XCTAssertTrue(model.presets.canUpdateActive)
-        XCTAssertEqual(model.presets.updateHelp(), "Overwrite Warm with the current EQ")
+        XCTAssertEqual(model.presets.updateHelp(), "Overwrite Preset 8 with the current EQ")
         model.eq.setBand(1, EqBand(filter: .peak, freq: 63, gain: 7, q: 1))
         model.presets.updateActive()
         await settle(model)
-        XCTAssertEqual(device.slots[2]?.bands[1].gain ?? 0, 7, accuracy: 0.001)
-        XCTAssertEqual(device.link.payloads(for: .saveEqPreset).last?.last, QxSlot.wire(2))
+        XCTAssertEqual(device.slots[7]?.bands[1].gain ?? 0, 7, accuracy: 0.001)
+        XCTAssertNil(device.slots[2])
+        XCTAssertEqual(device.link.payloads(for: .saveEqPreset).last?.last, QxSlot.wire(7))
 
         model.eq.setFollowing(true)
         XCTAssertFalse(model.presets.canUpdateActive)

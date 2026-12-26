@@ -283,7 +283,7 @@ final class AutomationModelTests: XCTestCase {
         await rig.close()
     }
 
-    func testNoWritesWhileAPresetIsBeingRead() async throws {
+    func testAPickedSlotTurnsAutoFitOffAndPlaysAsSaved() async throws {
         let rig = try await AutoRig()
         await rig.engage()
         rig.device.slots[1] = (-2, FollowFixtures.tenBandBase().map {
@@ -295,10 +295,13 @@ final class AutomationModelTests: XCTestCase {
         rig.device.link.clearSends()
         rig.automation.tick(.init())
         XCTAssertEqual(rig.bandWriteCount, 0)
-        XCTAssertNotNil(rig.automation.state.waitingReason)
         await rig.settle()
-        await rig.tick(2)
-        XCTAssertEqual(rig.automation.engine.baseBands.map(\.gain), Array(repeating: 1.5, count: 10))
+        rig.device.link.clearSends()
+        await rig.tick(3)
+        XCTAssertFalse(rig.automation.engine.autoFit)
+        XCTAssertFalse(rig.automation.state.following)
+        XCTAssertEqual(rig.bandWriteCount, 0)
+        XCTAssertEqual(rig.device.bands.map(\.gain), Array(repeating: 1.5, count: 10))
         await rig.close()
     }
 

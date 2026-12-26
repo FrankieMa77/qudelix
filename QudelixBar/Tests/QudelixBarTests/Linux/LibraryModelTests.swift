@@ -504,7 +504,7 @@ final class LibraryModelTests: XCTestCase {
         autoEq.setQuery("e")
         autoEq.searchNow()
         await autoEq.waitForIdle()
-        XCTAssertEqual(catalogue.requests.first, "/entries")
+        XCTAssertEqual(catalogue.requests.filter { $0 == "/entries" }.count, 1)
         XCTAssertLessThanOrEqual(autoEq.state.results.count, AutoEqService.displayLimit)
         XCTAssertEqual(autoEq.state.results.count + autoEq.state.hiddenCount,
                        autoEq.state.results.count + max(0, autoEq.state.hiddenCount))

@@ -217,12 +217,25 @@ final class SlotConfirmationTests: XCTestCase {
     func testASaveReadsTheSlotsNameBackAndShowsWhatTheDeviceHolds() async {
         let device = device()
         let model = await open(device)
-        device.onSave = { device.names[9] = "Fresh" }
+        device.onSave = { device.names[0] = "Fresh" }
+        model.presets.save(slot: 0)
+        await model.presets.waitForIdle()
+        XCTAssertEqual(messages(.success), ["Saved to slot 1."])
+        XCTAssertEqual(model.presets.state.slots[0].name, "Fresh")
+        XCTAssertEqual(device.link.payloads(for: .reqEqPresetName).last, [QxEqGroup.b20.rawValue, 0])
+        assertNoLoadOrBandWrites(device)
+        await model.shutdown()
+    }
+
+    @MainActor
+    func testASaveToAnEmptySlotGivesItANameSoALaterSaveAsks() async {
+        let device = device()
+        let model = await open(device)
         model.presets.save(slot: 9)
         await model.presets.waitForIdle()
         XCTAssertEqual(messages(.success), ["Saved to slot 10."])
-        XCTAssertEqual(model.presets.state.slots[9].name, "Fresh")
-        XCTAssertEqual(device.link.payloads(for: .reqEqPresetName).last, [QxEqGroup.b20.rawValue, 9])
+        XCTAssertEqual(device.names[9], "Preset 10")
+        XCTAssertEqual(model.presets.state.slots[9].name, "Preset 10")
         assertNoLoadOrBandWrites(device)
         await model.shutdown()
     }
