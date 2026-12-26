@@ -134,27 +134,61 @@ final class BLETransport: NSObject {
         teardown(reason: "forget device")
         reconnectDelay = 0.5
         consecutiveConnectFailures = 0
+        scheduledScan?.cancel()
+        scheduledScan = nil
         scheduleScan()
     }
 
     func forgetPinnedDevice() {
         attemptLog.reset()
-        if let id = peripheral?.identifier ?? pinnedIdentifier {
-            shunned = (id, Date().addingTimeInterval(Self.shunWindow))
-        }
         UserDefaults.standard.removeObject(forKey: Self.pinnedKey)
+        guard isConnected, let id = peripheral?.identifier else {
+            DebugLog.shared.log("BLE pinned device cleared")
+            return
+        }
+        shunned = (id, Date().addingTimeInterval(Self.shunWindow))
         DebugLog.shared.log("BLE pinned device cleared; giving another device "
             + "\(Int(Self.shunWindow))s of priority")
     }
 
-    private func isAdoptable(_ p: CBPeripheral, advertisedName: String? = nil) -> Bool {
-        if let s = shunned {
-            if Date() >= s.until { shunned = nil }
-            else if p.identifier == s.id { return false }
-        }
-        if let pinned = pinnedIdentifier { return p.identifier == pinned }
+    struct Candidate {
+        var isPinned: Bool
+        var isShunned: Bool
+        var looksLikeOne: Bool
+    }
+
+    nonisolated static func accepts(_ c: Candidate, hasPinned: Bool, playsHere: Bool) -> Bool {
+        if c.isShunned { return false }
+        if c.isPinned { return true }
+        return c.looksLikeOne && (!hasPinned || playsHere)
+    }
+
+    private func isAdoptable(_ p: CBPeripheral, advertisedName: String? = nil,
+                             services: [CBUUID] = []) -> Bool {
+        if let s = shunned, Date() >= s.until { shunned = nil }
         let name = advertisedName ?? p.name ?? ""
-        return name.localizedCaseInsensitiveContains("qudelix")
+        let candidate = Candidate(isPinned: p.identifier == pinnedIdentifier,
+                                  isShunned: p.identifier == shunned?.id,
+                                  looksLikeOne: name.localizedCaseInsensitiveContains("qudelix")
+                                      || services.contains(Self.gaiaService))
+        return Self.accepts(candidate, hasPinned: pinnedIdentifier != nil, playsHere: playedHereLately)
+    }
+
+    private var playsHere = false
+    private var playedUntil = Date.distantPast
+    static let playedWindow: TimeInterval = 120
+
+    private var playedHereLately: Bool { playsHere || Date() < playedUntil }
+
+    func setPlaysHere(_ plays: Bool) {
+        guard plays != playsHere else { return }
+        playsHere = plays
+        if !plays { playedUntil = Date().addingTimeInterval(Self.playedWindow) }
+        attemptLog.reset()
+        guard central != nil, !isConnected else { return }
+        DebugLog.shared.log("BLE the 5K \(plays ? "is" : "is no longer") an audio output of this Mac")
+        if let p = peripheral, p.state != .connecting || p.identifier != pinnedIdentifier { return }
+        beginScan()
     }
 
     nonisolated static func mayScan(suspended: Bool, poweredOn: Bool,
@@ -182,15 +216,20 @@ final class BLETransport: NSObject {
     private var mayScanNow: Bool {
         Self.mayScan(suspended: scanSuspended,
                      poweredOn: central?.state == .poweredOn,
-                     linked: peripheral != nil)
+                     linked: peripheral != nil && !waitingForPinned)
+    }
+
+    private var waitingForPinned: Bool {
+        guard let p = peripheral, !isConnected else { return false }
+        return Self.staysPending(pinned: p.identifier == pinnedIdentifier, state: p.state)
     }
 
     private func logAttempt(_ key: String, _ message: String) {
         if attemptLog.shouldLog(key) { DebugLog.shared.log(message) }
     }
 
-    nonisolated static func staysPending(failures: Int, state: CBPeripheralState) -> Bool {
-        state == .connecting && failures >= failuresBeforeAbsent
+    nonisolated static func staysPending(pinned: Bool, state: CBPeripheralState) -> Bool {
+        pinned && state == .connecting
     }
 
     private func releasePendingConnect() {
@@ -205,30 +244,55 @@ final class BLETransport: NSObject {
         loggedPeripherals.removeAll()
         if let pinned = pinnedIdentifier,
            let known = central.retrievePeripherals(withIdentifiers: [pinned]).first {
-            logAttempt("pinned", "BLE reconnecting to pinned device")
-            adopt(known)
-            return
+            logAttempt("pinned", "BLE waiting for the pinned device")
+            waitFor(known)
+            guard playedHereLately else {
+                stopListening()
+                return
+            }
         }
         let connected = central.retrieveConnectedPeripherals(withServices: [Self.gaiaService])
-        if let p = connected.first(where: { isAdoptable($0) }) {
+        if let p = connected.first(where: { isAdoptable($0) && $0.identifier != peripheral?.identifier }) {
             DebugLog.shared.log("BLE found system-connected: \(p.name ?? "?")")
             adopt(p)
             return
         }
+        listen()
+    }
+
+    private func listen() {
         logAttempt("scan", "BLE scanning…")
+        central.stopScan()
         central.scanForPeripherals(withServices: nil, options: nil)
         scanBurstEnd?.cancel()
         let pause = DispatchWorkItem { [weak self] in
-            guard let self, self.peripheral == nil else { return }
+            guard let self, self.mayScanNow else { return }
+            guard !self.playedHereLately else {
+                self.beginScan()
+                return
+            }
             self.central.stopScan()
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.scanRestSeconds) { [weak self] in
-                guard let self, self.mayScanNow else { return }
+                guard let self, self.mayScanNow, self.peripheral == nil else { return }
                 self.beginScan()
             }
         }
         scanBurstEnd = pause
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.scanBurstSeconds,
                                       execute: pause)
+    }
+
+    private func stopListening() {
+        scanBurstEnd?.cancel()
+        scanBurstEnd = nil
+        central.stopScan()
+    }
+
+    private func waitFor(_ p: CBPeripheral) {
+        connectTimeout?.cancel()
+        peripheral = p
+        p.delegate = self
+        central.connect(p, options: nil)
     }
 
     private var reconnectDelay: TimeInterval = 0.5
@@ -244,28 +308,31 @@ final class BLETransport: NSObject {
     private var suppressedRejects = 0
     private var connectTimeout: DispatchWorkItem?
     private var scanBurstEnd: DispatchWorkItem?
-    private var scanScheduled = false
+    private var scheduledScan: DispatchWorkItem?
     private var consecutiveConnectFailures = 0
 
     private func scheduleScan() {
-        guard !scanScheduled else { return }
-        scanScheduled = true
+        guard scheduledScan == nil else { return }
         let delay = reconnectDelay
         let ceiling = consecutiveConnectFailures >= Self.failuresBeforeAbsent
             ? Self.absentReconnectDelay : Self.maxReconnectDelay
         reconnectDelay = min(reconnectDelay * 2, ceiling)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.scanScheduled = false
-            guard self.mayScanNow else { return }
+            self.scheduledScan = nil
             self.beginScan()
         }
+        scheduledScan = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func adopt(_ p: CBPeripheral) {
+        if let waiting = peripheral, waiting.identifier != p.identifier {
+            central.cancelPeripheralConnection(waiting)
+        }
+        stopListening()
         peripheral = p
         p.delegate = self
-        central.stopScan()
         central.connect(p, options: nil)
         armConnectTimeout()
     }
@@ -276,13 +343,6 @@ final class BLETransport: NSObject {
             guard let self, let pending = self.peripheral, !self.isConnected else { return }
             self.consecutiveConnectFailures += 1
             let failures = self.consecutiveConnectFailures
-            if Self.staysPending(failures: failures, state: pending.state) {
-                if failures == Self.failuresBeforeAbsent {
-                    DebugLog.shared.log("BLE device not answering — leaving the "
-                                        + "connection pending until it returns")
-                }
-                return
-            }
             if failures == Self.failuresBeforeAbsent {
                 DebugLog.shared.log("BLE device not answering — backing off to "
                                     + "\(Int(Self.absentReconnectDelay))s retries")
@@ -340,14 +400,20 @@ extension BLETransport: CBCentralManagerDelegate {
             }
         }
 
-        guard isAdoptable(p, advertisedName: name) else { return }
+        guard mayScanNow, p.identifier != peripheral?.identifier,
+              isAdoptable(p, advertisedName: name, services: advServices) else { return }
         guard advServices.isEmpty || advServices.contains(Self.gaiaService) else { return }
         DebugLog.shared.log("BLE candidate: \(name) rssi=\(RSSI)")
         adopt(p)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        guard isCurrent(p) else {
+            central.cancelPeripheralConnection(p)
+            return
+        }
         DebugLog.shared.log("BLE connected: \(p.name ?? "?") — discovering services")
+        stopListening()
         armConnectTimeout()
         p.discoverServices(nil)
     }
@@ -412,7 +478,10 @@ extension BLETransport: CBPeripheralDelegate {
                                     + "characteristics, not an observation of the link — "
                                     + "CoreBluetooth exposes no way to check.")
             }
-            if pinnedIdentifier == nil {
+            if pinnedIdentifier != p.identifier {
+                if pinnedIdentifier != nil {
+                    DebugLog.shared.log("BLE the 5K answers under a new identity")
+                }
                 pinnedIdentifier = p.identifier
                 if shunned?.id != p.identifier { shunned = nil }
                 DebugLog.shared.log("BLE pinned this device for future sessions")

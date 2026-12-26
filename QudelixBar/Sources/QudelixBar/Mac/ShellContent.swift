@@ -386,6 +386,10 @@ struct BarMessage: Equatable {
 }
 
 struct DeviceAbsence: View {
+    static let asleepHeadline = "The 5K is connected for sound only"
+    static let asleepMessage = "Its Bluetooth control link does not answer. Turn the 5K off, wait 10 seconds "
+        + "and turn it on again, or connect it by USB."
+
     @EnvironmentObject private var controller: QudelixController
 
     var body: some View {
@@ -396,6 +400,8 @@ struct DeviceAbsence: View {
                 if let firmware = controller.firmwareVersion {
                     note("Reported firmware \(firmware)")
                 }
+            } else if controller.controlAsleep {
+                EmptyState(headline: Self.asleepHeadline, message: Self.asleepMessage)
             } else {
                 EmptyState(headline: "No Qudelix 5K found",
                            message: "Connect the 5K by USB, or switch it on nearby for Bluetooth. "

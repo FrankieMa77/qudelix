@@ -173,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.7.6.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.7.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -181,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.6.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.7.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -746,6 +746,16 @@ than there.
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.7 — 2026-12-26
+
+- Bluetooth: the app now keeps one connection request open for your 5K until it
+  answers, instead of cancelling and repeating it. The 5K offers its control
+  link only for a moment after it is switched on.
+- While the 5K is a sound output of this Mac, and for two minutes after, the app
+  also searches without pauses and accepts the 5K if its Bluetooth ID changed.
+- If the 5K is connected for sound but its control link does not answer, the app
+  says so and tells you what to do.
 
 ### 1.7.6 — 2026-12-26
 

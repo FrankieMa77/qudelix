@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 
@@ -176,7 +177,7 @@ final class QudelixController: ObservableObject {
     private let ble = BLETransport()
 
     enum Link: String { case none, usb, bluetooth }
-    @Published private(set) var link: Link = .none
+    @Published private(set) var link: Link = .none { didSet { if link != oldValue { judgeControlLink() } } }
 
     private func transportSend(_ cmd: QxCmd, _ data: [UInt8] = []) {
         #if DEBUG
@@ -1001,6 +1002,7 @@ final class QudelixController: ObservableObject {
 
     #if DEBUG
     func previewSilent() { deviceSilent = true }
+    func previewControlAsleep() { controlAsleep = true }
     func previewEmptyBank() {
         presetNames = [:]
         activePreset = nil
@@ -1099,6 +1101,40 @@ final class QudelixController: ObservableObject {
     func refreshBluetoothPinState() {
         let pinned = ble.hasPinnedDevice
         if hasPinnedBluetoothDevice != pinned { hasPinnedBluetoothDevice = pinned }
+    }
+
+    @Published private(set) var controlAsleep = false
+    private var playsOverBluetooth = false
+    private var asleepTask: Task<Void, Never>?
+    var controlGrace: TimeInterval = 15
+    private var outputsFollower: AnyCancellable?
+
+    func followOutputs(_ devices: Published<[AudioOutput]>.Publisher) {
+        outputsFollower = devices.sink { [weak self] list in
+            self?.setPlaysOverBluetooth(StageState.qudelixOutput(in: list.filter(\.isBluetooth)) != nil)
+        }
+    }
+
+    func setPlaysOverBluetooth(_ plays: Bool) {
+        guard plays != playsOverBluetooth else { return }
+        playsOverBluetooth = plays
+        ble.setPlaysHere(plays)
+        judgeControlLink()
+    }
+
+    private func judgeControlLink() {
+        asleepTask?.cancel()
+        asleepTask = nil
+        guard playsOverBluetooth, link == .none else {
+            if controlAsleep { controlAsleep = false }
+            return
+        }
+        guard !controlAsleep else { return }
+        asleepTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(self?.controlGrace ?? 0))
+            guard let self, !Task.isCancelled, self.playsOverBluetooth, self.link == .none else { return }
+            self.controlAsleep = true
+        }
     }
 
     func forgetBluetoothDevice() {

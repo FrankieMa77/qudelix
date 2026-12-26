@@ -522,6 +522,7 @@ struct QudelixBarApp: App {
         SingleInstance.enforce()
         let controller = QudelixController()
         let stageState = StageState()
+        controller.followOutputs(stageState.watcher.$devices)
         let profileRules = ProfileRules()
         let presetLibrary = PresetLibrary()
         let appAssignments = AppAssignments()

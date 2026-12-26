@@ -76,6 +76,7 @@ extension Shot {
             rig.controller.previewEmptyBank()
         },
         Shot(name: "shell-away") { $0.away() },
+        Shot(name: "shell-sound-only") { $0.away(); $0.controller.previewControlAsleep() },
         Shot(name: "shell-away-presets", pane: .presets) { $0.away() },
         Shot(name: "shell-unsupported") { rig in
             rig.controller.firmwareVersion = "2.4.1"

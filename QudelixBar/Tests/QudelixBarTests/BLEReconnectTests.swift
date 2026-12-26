@@ -14,18 +14,34 @@ final class BLEReconnectTests: XCTestCase {
         XCTAssertTrue(gate.shouldLog("pinned"), "a state change starts the story over")
     }
 
-    func testAPinnedConnectIsLeftPendingOnlyOnceTheDeviceHasGoneQuiet() {
-        let limit = BLETransport.failuresBeforeAbsent
-        XCTAssertFalse(BLETransport.staysPending(failures: 0, state: .connecting))
-        XCTAssertFalse(BLETransport.staysPending(failures: limit - 1, state: .connecting))
-        XCTAssertTrue(BLETransport.staysPending(failures: limit, state: .connecting))
-        XCTAssertTrue(BLETransport.staysPending(failures: limit + 40, state: .connecting))
+    func testOnlyAPinnedConnectThatIsStillWaitingIsLeftAlone() {
+        XCTAssertTrue(BLETransport.staysPending(pinned: true, state: .connecting))
+        XCTAssertFalse(BLETransport.staysPending(pinned: false, state: .connecting))
+        XCTAssertFalse(BLETransport.staysPending(pinned: true, state: .connected))
+        XCTAssertFalse(BLETransport.staysPending(pinned: true, state: .disconnecting))
+        XCTAssertFalse(BLETransport.staysPending(pinned: true, state: .disconnected))
     }
 
-    func testAPeripheralThatConnectedButStalledIsNeverLeftPending() {
-        let limit = BLETransport.failuresBeforeAbsent
-        XCTAssertFalse(BLETransport.staysPending(failures: limit + 5, state: .connected))
-        XCTAssertFalse(BLETransport.staysPending(failures: limit + 5, state: .disconnecting))
-        XCTAssertFalse(BLETransport.staysPending(failures: limit + 5, state: .disconnected))
+    private func accepts(pinned: Bool = false, shunned: Bool = false, like: Bool = true,
+                         hasPinned: Bool, plays: Bool) -> Bool {
+        BLETransport.accepts(.init(isPinned: pinned, isShunned: shunned, looksLikeOne: like),
+                             hasPinned: hasPinned, playsHere: plays)
+    }
+
+    func testAnotherIdentityIsTakenOnlyWhileA5KPlaysHere() {
+        XCTAssertTrue(accepts(hasPinned: true, plays: true))
+        XCTAssertFalse(accepts(hasPinned: true, plays: false))
+        XCTAssertFalse(accepts(like: false, hasPinned: true, plays: true))
+        XCTAssertFalse(accepts(shunned: true, hasPinned: true, plays: true))
+    }
+
+    func testTheKnown5KIsAlwaysTaken() {
+        XCTAssertTrue(accepts(pinned: true, like: false, hasPinned: true, plays: false))
+        XCTAssertFalse(accepts(pinned: true, shunned: true, hasPinned: true, plays: true))
+    }
+
+    func testTheFirst5KNeedsOnlyItsName() {
+        XCTAssertTrue(accepts(hasPinned: false, plays: false))
+        XCTAssertFalse(accepts(like: false, hasPinned: false, plays: true))
     }
 }

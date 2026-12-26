@@ -179,7 +179,7 @@ final class DeviceRig {
     let snapshotURL: URL
 
     private static var directory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("qa-rig", isDirectory: true)
+        FileManager.default.temporaryDirectory.appendingPathComponent("qa-rig-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
     }
 
     static func cleanUp() {
