@@ -408,8 +408,10 @@ final class QudelixController: ObservableObject {
         inPreGainOrder(entry.preGain) {
             setPreGain(entry.preGain, persistToFlash: false)
         } bands: {
-            for (i, band) in entry.bands.enumerated() where i < bandCount {
-                guard bands.indices.contains(i), bands[i] != band else { continue }
+            let writes = entry.bands.enumerated().filter { i, band in
+                i < bandCount && bands.indices.contains(i) && bands[i] != band
+            }
+            for (i, band) in cutsFirst(writes.map { ($0.offset, $0.element) }) {
                 updateBand(i, band, persistToFlash: false)
             }
         }
@@ -605,6 +607,14 @@ final class QudelixController: ObservableObject {
         ReferenceFollower.sameQuantized(a, b)
     }
 
+    private func cutsFirst(_ writes: [(Int, QxEqBandValue)]) -> [(Int, QxEqBandValue)] {
+        func level(_ band: QxEqBandValue) -> Double { band.filter.hasGain ? band.gain : 0 }
+        func rise(_ write: (Int, QxEqBandValue)) -> Double {
+            bands.indices.contains(write.0) ? level(write.1) - level(bands[write.0]) : 0
+        }
+        return writes.sorted { rise($0) < rise($1) }
+    }
+
     private func inPreGainOrder(_ wanted: Double, setting set: () -> Void, bands write: () -> Void) {
         let target = EQHeadroom.clamp(wanted)
         let lowers = target < preGain
@@ -631,7 +641,7 @@ final class QudelixController: ObservableObject {
         if preFirst {
             setPreGain(wantPre, persistToFlash: persistToFlash, recordUndo: recordUndo)
         }
-        for (i, want) in changed {
+        for (i, want) in cutsFirst(changed) {
             updateBand(i, want, persistToFlash: persistToFlash, recordUndo: recordUndo)
         }
         if !preFirst {
@@ -738,7 +748,7 @@ final class QudelixController: ObservableObject {
         inPreGainOrder(snap.preGain) {
             setPreGain(snap.preGain, persistToFlash: false, force: readBackUnreadable)
         } bands: {
-            for (i, band) in snap.bands.enumerated() {
+            for (i, band) in cutsFirst(snap.bands.enumerated().map { ($0.offset, $0.element) }) {
                 updateBand(i, band, persistToFlash: false, force: readBackUnreadable)
             }
         }
@@ -1891,6 +1901,7 @@ final class QudelixController: ObservableObject {
         inPreGainOrder(preamp) {
             setPreGain(preamp)
         } bands: {
+            var writes: [(Int, QxEqBandValue)] = []
             for i in 0..<bandCount {
                 guard bands.indices.contains(i) else { break }
                 if i < fitted.bands.count {
@@ -1898,13 +1909,14 @@ final class QudelixController: ObservableObject {
                     b.gain = max(-12, min(12, b.gain))
                     b.q = max(0.1, min(10, b.q))
                     b.freq = max(20, min(20000, b.freq))
-                    updateBand(i, b)
+                    writes.append((i, b))
                 } else {
                     var b = bands[i]
                     b.filter = .bypass
-                    updateBand(i, b)
+                    writes.append((i, b))
                 }
             }
+            for (i, band) in cutsFirst(writes) { updateBand(i, band) }
         }
         let applied = fitted.bands.count
         let dropped = fitted.droppedBands
