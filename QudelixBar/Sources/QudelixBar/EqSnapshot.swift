@@ -11,6 +11,8 @@ struct EqSnapshot: Codable, Equatable {
 
     var deviceIdentity: String?
 
+    var bluetoothIdentity: String?
+
     var activePreset: Int?
 
     var slotIntact: Bool?
@@ -24,13 +26,16 @@ struct EqSnapshot: Codable, Equatable {
         name = try c.decodeIfPresent(String.self, forKey: .name)
         mutedBands = try c.decodeIfPresent([Int: QxFilter].self, forKey: .mutedBands) ?? [:]
         deviceIdentity = try c.decodeIfPresent(String.self, forKey: .deviceIdentity)
+        bluetoothIdentity = try c.decodeIfPresent(String.self, forKey: .bluetoothIdentity)
         activePreset = try c.decodeIfPresent(Int.self, forKey: .activePreset)
         slotIntact = try c.decodeIfPresent(Bool.self, forKey: .slotIntact)
     }
 
     init(groupRaw: UInt8, bands: [QxEqBandValue], preGain: Double,
          enabled: Bool, name: String? = nil, mutedBands: [Int: QxFilter] = [:],
-         deviceIdentity: String? = nil, activePreset: Int? = nil, slotIntact: Bool? = nil) {
+         deviceIdentity: String? = nil, bluetoothIdentity: String? = nil,
+         activePreset: Int? = nil, slotIntact: Bool? = nil) {
+        self.bluetoothIdentity = bluetoothIdentity
         self.slotIntact = slotIntact
         self.deviceIdentity = deviceIdentity
         self.activePreset = activePreset
@@ -40,6 +45,22 @@ struct EqSnapshot: Codable, Equatable {
         self.enabled = enabled
         self.name = name
         self.mutedBands = mutedBands
+    }
+
+    static func isBluetooth(_ identity: String) -> Bool { identity.hasPrefix("ble:") }
+
+    var knownBluetooth: String? {
+        bluetoothIdentity ?? deviceIdentity.flatMap { Self.isBluetooth($0) ? $0 : nil }
+    }
+
+    func isFrom(_ current: String?, remembered: String?, canonical: (String) -> String) -> Bool {
+        guard let saved = deviceIdentity.map(canonical), let current else { return false }
+        if saved == current { return true }
+        switch (Self.isBluetooth(saved), Self.isBluetooth(current)) {
+        case (true, false): return saved == remembered
+        case (false, true): return knownBluetooth == nil || knownBluetooth == current
+        default: return false
+        }
     }
 
     func matches(bands other: [QxEqBandValue], preGain otherGain: Double) -> Bool {

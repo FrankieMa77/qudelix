@@ -25,6 +25,7 @@ final class BLETransport: NSObject {
     private var peripheral: CBPeripheral?
     private var loggedPeripherals = Set<UUID>()
     private var attemptLog = AttemptLogGate()
+    private var scanLog = AttemptLogGate()
     private var othersSeen = 0
     private var ignoredFrames = 0
     private var writeChar: CBCharacteristic?
@@ -140,7 +141,7 @@ final class BLETransport: NSObject {
     }
 
     func forgetPinnedDevice() {
-        attemptLog.reset()
+        resetAttemptLogs()
         UserDefaults.standard.removeObject(forKey: Self.pinnedKey)
         guard isConnected, let id = peripheral?.identifier else {
             DebugLog.shared.log("BLE pinned device cleared")
@@ -184,7 +185,6 @@ final class BLETransport: NSObject {
         guard plays != playsHere else { return }
         playsHere = plays
         if !plays { playedUntil = Date().addingTimeInterval(Self.playedWindow) }
-        attemptLog.reset()
         guard central != nil, !isConnected else { return }
         DebugLog.shared.log("BLE the 5K \(plays ? "is" : "is no longer") an audio output of this Mac")
         if let p = peripheral, p.state != .connecting || p.identifier != pinnedIdentifier { return }
@@ -201,7 +201,7 @@ final class BLETransport: NSObject {
     func setScanSuspended(_ suspended: Bool) {
         guard suspended != scanSuspended else { return }
         scanSuspended = suspended
-        attemptLog.reset()
+        resetAttemptLogs()
         DebugLog.shared.log("BLE discovery \(suspended ? "suspended" : "resumed")")
         if suspended {
             scanBurstEnd?.cancel()
@@ -222,6 +222,15 @@ final class BLETransport: NSObject {
     private var waitingForPinned: Bool {
         guard let p = peripheral, !isConnected else { return false }
         return Self.staysPending(pinned: p.identifier == pinnedIdentifier, state: p.state)
+    }
+
+    private func resetAttemptLogs() {
+        attemptLog.reset()
+        scanLog.reset()
+    }
+
+    nonisolated static func countWorthLogging(_ count: Int) -> Bool {
+        count == 25 || count > 0 && count % 1000 == 0
     }
 
     private func logAttempt(_ key: String, _ message: String) {
@@ -261,7 +270,7 @@ final class BLETransport: NSObject {
     }
 
     private func listen() {
-        logAttempt("scan", "BLE scanning…")
+        if scanLog.shouldLog("scan") { DebugLog.shared.log("BLE scanning…") }
         central.stopScan()
         central.scanForPeripherals(withServices: nil, options: nil)
         scanBurstEnd?.cancel()
@@ -363,7 +372,7 @@ extension BLETransport: CBCentralManagerDelegate {
         DebugLog.shared.log("BLE state: \(central.state.rawValue)")
         if central.state != lastReportedState {
             lastReportedState = central.state
-            attemptLog.reset()
+            resetAttemptLogs()
         }
         guard central.state == .poweredOn else {
             teardown(reason: "adapter state \(central.state.rawValue)")
@@ -382,7 +391,7 @@ extension BLETransport: CBCentralManagerDelegate {
         triedFallbackVendor = false
         sawGoodReply = false
         if wasUp {
-            attemptLog.reset()
+            resetAttemptLogs()
             DebugLog.shared.log("BLE link torn down (\(reason))")
             onDisconnected?()
         }
@@ -395,7 +404,7 @@ extension BLETransport: CBCentralManagerDelegate {
 
         if loggedPeripherals.insert(p.identifier).inserted {
             othersSeen += 1
-            if othersSeen % 25 == 0 {
+            if Self.countWorthLogging(othersSeen) {
                 DebugLog.shared.log("BLE scanning: \(othersSeen) other peripherals ignored")
             }
         }
@@ -487,7 +496,7 @@ extension BLETransport: CBPeripheralDelegate {
                 DebugLog.shared.log("BLE pinned this device for future sessions")
             }
             connectTimeout?.cancel()
-            attemptLog.reset()
+            resetAttemptLogs()
             reconnectDelay = 0.5
             consecutiveConnectFailures = 0
             DebugLog.shared.log("BLE adopted GAIA link: tx=\(w.uuid) rx=\(n.uuid)")

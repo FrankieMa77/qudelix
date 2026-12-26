@@ -173,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.7.7.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.8.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -181,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.7.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.8.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -746,6 +746,14 @@ than there.
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.8 — 2026-12-26
+
+- Changing between the USB cable and Bluetooth keeps your curve. The app used to
+  treat the same 5K as two devices and did not put your curve back.
+- The advice for a 5K that is connected for sound only now says to leave it off
+  for about a minute. Ten seconds is too short.
+- Searching over Bluetooth no longer fills the log.
 
 ### 1.7.7 — 2026-12-26
 

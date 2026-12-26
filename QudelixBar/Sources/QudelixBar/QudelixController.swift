@@ -827,12 +827,14 @@ final class QudelixController: ObservableObject {
         guard presetRead, !loadPending, case .connected = connection else { return }
         let live = baseProvider?()
         let held = sessionBase
+        let identity = deviceIdentity
+        let bluetooth = identity.flatMap { EqSnapshot.isBluetooth($0) ? $0 : nil } ?? eqSnapshot?.knownBluetooth
         let snap = EqSnapshot(groupRaw: eqGroup.rawValue,
                               bands: held?.bands ?? live?.bands ?? bands,
                               preGain: held?.preGain ?? live?.preGain ?? preGain,
                               enabled: held?.enabled ?? eqEnabled,
                               name: eqSourceName, mutedBands: held?.muted ?? mutedBands,
-                              deviceIdentity: deviceIdentity,
+                              deviceIdentity: identity, bluetoothIdentity: bluetooth,
                               activePreset: slotReportSeen ? activePreset ?? sourceSlot
                                                            : eqSnapshot?.activePreset,
                               slotIntact: slotReportSeen ? activePreset != nil : eqSnapshot?.slotIntact)
@@ -855,8 +857,8 @@ final class QudelixController: ObservableObject {
         }
         restoreDecidedGroups.insert(eqGroup.rawValue)
         if let snap = eqSnapshots[eqGroup.rawValue],
-           snap.deviceIdentity == nil
-               || snap.deviceIdentity.map(Self.canonicalIdentity) != deviceIdentity {
+           !snap.isFrom(deviceIdentity, remembered: ble.pinnedIdentity.map { "ble:" + $0 },
+                        canonical: Self.canonicalIdentity) {
             DebugLog.shared.log("not restoring: that curve was saved from a different device")
             return false
         }

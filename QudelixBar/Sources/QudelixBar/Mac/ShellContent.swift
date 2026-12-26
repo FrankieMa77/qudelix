@@ -387,8 +387,8 @@ struct BarMessage: Equatable {
 
 struct DeviceAbsence: View {
     static let asleepHeadline = "The 5K is connected for sound only"
-    static let asleepMessage = "Its Bluetooth control link does not answer. Turn the 5K off, wait 10 seconds "
-        + "and turn it on again, or connect it by USB."
+    static let asleepMessage = "Its Bluetooth control link does not answer. Turn the 5K off, wait about "
+        + "a minute and turn it on again, or connect it by USB."
 
     @EnvironmentObject private var controller: QudelixController
 
