@@ -173,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.7.3.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.4.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -181,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.3.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.4.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -746,6 +746,17 @@ than there.
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.4 — 2026-12-26
+
+- Switching between 10 and 20 bands leaves the 5K alone until it has finished
+  changing over. The app used to ask it for data in the middle of the switch,
+  after which a 5K could stop answering: its EQ no longer changed and the app
+  stayed in one mode until the device was unplugged.
+- If the 5K stops answering, the app says so and stops writing, instead of
+  showing changes that never reach the device.
+- Presets explains that 10-band and 20-band mode keep separate slots when the
+  current mode has no named preset.
 
 ### 1.7.3 — 2026-12-26
 

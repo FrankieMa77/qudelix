@@ -61,6 +61,15 @@ extension Shot {
         Shot(name: "shell-follow") { $0.follow() },
         Shot(name: "shell-paused") { $0.follow(paused: true) },
         Shot(name: "shell-session") { $0.compare(5) },
+        Shot(name: "shell-silent") { $0.controller.previewSilent() },
+        Shot(name: "shell-silent-open") { rig in
+            rig.controller.previewSilent()
+            rig.forms.shell.messageOpen = true
+        },
+        Shot(name: "shell-empty-bank", pane: .presets) { rig in
+            rig.twentyBands()
+            rig.controller.previewEmptyBank()
+        },
         Shot(name: "shell-away") { $0.away() },
         Shot(name: "shell-away-presets", pane: .presets) { $0.away() },
         Shot(name: "shell-unsupported") { rig in

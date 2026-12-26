@@ -200,6 +200,7 @@ final class WriteContract {
     private func prepare(_ controller: QudelixController) {
         controller.connection = .connected(name: "Qudelix-5K USB DAC 96KHz")
         controller.compatibility = .ok
+        controller.silenceWait = 86_400
         controller.bands = QxEq.defaultFreqs.map { QxEqBandValue(filter: .peak, freq: $0, gain: 0, q: 1) }
         controller.preGain = 0
         controller.eqEnabled = true

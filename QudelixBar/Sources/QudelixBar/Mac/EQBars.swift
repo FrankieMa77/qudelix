@@ -106,7 +106,7 @@ struct EQViewBar: View {
                                        set: { controller.setEqMode(twentyBand: $0) }),
                     items: [(false, "10"), (true, "20")], height: 22)
                 .frame(width: 68)
-                .disabled(session)
+                .disabled(session || controller.eqSettling || controller.deviceSilent)
                 .help(controller.eqControlsHelp
                       ?? "EQ bands. The two modes keep separate presets, so "
                       + "switching changes the active curve.")

@@ -33,6 +33,8 @@ final class QudelixController: ObservableObject {
     @Published var inputSource: String?
     @Published var activeCall: Bool?
     @Published var receivingReports = false
+    @Published private(set) var groupSettling = false
+    @Published private(set) var deviceSilent = false
 
     @Published var volumeDb: Double = -30
     @Published var volumeMax: Double = 0
@@ -166,7 +168,7 @@ final class QudelixController: ObservableObject {
     var userPreGain: Double { baseProvider?()?.preGain ?? preGain }
     var eqReadBack: Bool { presetRead }
     var eqRestoreDecided: Bool { restoreDecidedGroups.contains(eqGroup.rawValue) }
-    var eqSettling: Bool { pendingGroup != nil || pendingEqMode != nil }
+    var eqSettling: Bool { pendingGroup != nil || pendingEqMode != nil || groupSettling }
 
     func landReference(_ curve: ReferenceCurve) { onReferenceLanded?(curve, eqGroup) }
 
@@ -182,6 +184,7 @@ final class QudelixController: ObservableObject {
         debugWire?(cmd, data)
         #endif
         if cmd == .reqEqPreset { noteCurveAsked() }
+        watchForSilence()
         switch link {
         case .usb: hid.send(cmd, data)
         case .bluetooth: ble.send(cmd, data)
@@ -194,11 +197,102 @@ final class QudelixController: ObservableObject {
         trace("coalesced:\(cmd)")
         debugWire?(cmd, data)
         #endif
+        watchForSilence()
         switch link {
         case .usb: hid.sendCoalesced(cmd, data, key: key)
         case .bluetooth: ble.sendCoalesced(cmd, data, key: key)
         case .none: DebugLog.shared.log("coalesced send dropped (no link): \(cmd)")
         }
+    }
+
+    private var lastPacketAt = Date.distantPast
+    private var silenceWatch: Task<Void, Never>?
+    var silenceWait: TimeInterval = 3
+    var silentRetryWait: TimeInterval = 10
+
+    private func watchForSilence() {
+        guard silenceWatch == nil, receivingReports, !deviceSilent else { return }
+        let asked = Date()
+        silenceWatch = Task { @MainActor [weak self] in
+            for attempt in 0..<2 {
+                try? await Task.sleep(for: .seconds(self?.silenceWait ?? 0))
+                guard let self, !Task.isCancelled else { return }
+                if self.lastPacketAt > asked {
+                    self.silenceWatch = nil
+                    return
+                }
+                if attempt == 0 { self.askForLife() }
+            }
+            self?.wentSilent()
+        }
+    }
+
+    private func askForLife() {
+        transportSend(.reqDevStatus, [QxStatusMask.audio | QxStatusMask.power
+                                 | QxStatusMask.conn | QxStatusMask.vol])
+    }
+
+    private func wentSilent() {
+        DebugLog.shared.log("the 5K stopped answering \u{2014} holding all writes")
+        deviceSilent = true
+        pendingEqMode = nil
+        endSettling()
+        silenceWatch = Task { @MainActor [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(self?.silentRetryWait ?? 0))
+                guard let self, !Task.isCancelled, self.deviceSilent else { return }
+                self.askForLife()
+            }
+        }
+    }
+
+    private func forgetSilence() {
+        silenceWatch?.cancel()
+        silenceWatch = nil
+        if deviceSilent { deviceSilent = false }
+    }
+
+    private var settleTask: Task<Void, Never>?
+    var settleQuiet: TimeInterval = 0.4
+    var settleLimit: TimeInterval = 3
+
+    private func beginSettling() {
+        settleTask?.cancel()
+        groupSettling = true
+        let began = Date()
+        settleTask = Task { @MainActor [weak self] in
+            while let self, !Task.isCancelled {
+                let quietSince = max(began, self.lastPacketAt)
+                let left = min(self.settleQuiet - Date().timeIntervalSince(quietSince),
+                               self.settleLimit - Date().timeIntervalSince(began))
+                guard left > 0 else { break }
+                try? await Task.sleep(for: .seconds(left))
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.settled()
+            guard !self.slotReportSeen else { return }
+            try? await Task.sleep(for: .seconds(self.settleQuiet))
+            guard !Task.isCancelled, !self.slotReportSeen, !self.deviceSilent else { return }
+            self.transportSend(.reqDevConfig, [QxConfigMask.sys2 | QxConfigMask.eq])
+        }
+    }
+
+    private func settled() {
+        groupSettling = false
+        DebugLog.shared.log("EQ mode settled (curve \(presetRead ? "read" : "missing"), "
+            + "slot \(slotReportSeen ? "reported" : "missing"))")
+        if presetRead {
+            restoreIfNeeded()
+        } else {
+            transportSend(.reqEqPreset, [eqGroup.requestMask])
+        }
+        requestNames()
+    }
+
+    private func endSettling() {
+        settleTask?.cancel()
+        settleTask = nil
+        if groupSettling { groupSettling = false }
     }
 
     private var editSerial = 0
@@ -542,7 +636,7 @@ final class QudelixController: ObservableObject {
         let persist = DispatchWorkItem { [weak self] in
             guard let self, self.canWrite else { return }
             self.saveAllWork = nil
-            if self.loadPending, self.baseProvider?() != nil {
+            if self.eqSettling || (self.loadPending && self.baseProvider?() != nil) {
                 self.armSaveAll()
                 return
             }
@@ -732,8 +826,7 @@ final class QudelixController: ObservableObject {
     private func restoreIfNeeded(readBackUnreadable: Bool = false) -> Bool {
         guard !restoreDecidedGroups.contains(eqGroup.rawValue),
               presetRead || readBackUnreadable,
-              compatibility.canWrite,
-              pendingGroup == nil, pendingEqMode == nil else { return false }
+              compatibility.canWrite, !deviceSilent, !eqSettling else { return false }
         if eqSnapshot == nil, !eqSnapshots.isEmpty, !sawEqMode {
             return false
         }
@@ -889,6 +982,12 @@ final class QudelixController: ObservableObject {
     }
 
     #if DEBUG
+    func previewSilent() { deviceSilent = true }
+    func previewEmptyBank() {
+        presetNames = [:]
+        activePreset = nil
+        slotReportSeen = true
+    }
     func debugInstallHandlers() { installTransportHandlers() }
     func debugIngest(_ bytes: [UInt8]) { handlePacket(bytes) }
     func debugFireUSBAttached(_ name: String) { hid.onDeviceConnected?(name) }
@@ -911,6 +1010,9 @@ final class QudelixController: ObservableObject {
         preGainRepaired = false
         compatibility = .checking
         receivingReports = false
+        lastPacketAt = .distantPast
+        forgetSilence()
+        endSettling()
         firmwareVersion = nil
         batteryLog.recordGap()
         batteryPercent = nil
@@ -1039,7 +1141,15 @@ final class QudelixController: ObservableObject {
         guard bytes.count >= 3 else { return }
         guard let (cmdId, data) = QxPacket.parseRx(bytes) else { return }
         if !receivingReports { receivingReports = true }
+        lastPacketAt = Date()
+        let back = deviceSilent
+        if back { forgetSilence() }
         dispatch(cmdId, data)
+        if back {
+            DebugLog.shared.log("the 5K answers again \u{2014} reading its state")
+            handshakeAttempt = 0
+            sendHandshake()
+        }
     }
 
     private func dispatch(_ cmdId: UInt16, _ data: [UInt8]) {
@@ -1172,8 +1282,9 @@ final class QudelixController: ObservableObject {
         evaluateCompatibility()
         if compatibility.canWrite { restoreIfNeeded() }
         if let mode = state.eqMode {
+            let live = sawEqMode
             if !sawEqMode { sawEqMode = true }
-            setEqGroup(mode == 1 ? .b20 : .user)
+            setEqGroup(mode == 1 ? .b20 : .user, live: live)
             state.eqMode = nil
         }
         if let fw = state.fwVersion, fw != firmwareVersion { firmwareVersion = fw }
@@ -1259,11 +1370,15 @@ final class QudelixController: ObservableObject {
             DebugLog.shared.log(stateLine)
         }
 
-        if !requestedNames, pendingGroup == nil, eqCfgApplies, state.presetNameMask != 0 {
-            requestedNames = true
-            for i in 0..<Self.presetCount where state.presetNameMask & (1 << i) != 0 {
-                transportSend(.reqEqPresetName, [eqGroup.rawValue, UInt8(i)])
-            }
+        requestNames()
+    }
+
+    private func requestNames() {
+        guard !requestedNames, pendingGroup == nil, !groupSettling,
+              state.eqCfgGroup == Int(eqGroup.rawValue), state.presetNameMask != 0 else { return }
+        requestedNames = true
+        for i in 0..<Self.presetCount where state.presetNameMask & (1 << i) != 0 {
+            transportSend(.reqEqPresetName, [eqGroup.rawValue, UInt8(i)])
         }
     }
 
@@ -1542,7 +1657,7 @@ final class QudelixController: ObservableObject {
     func requestCurve() { refreshPresetFromDevice() }
 
     private func refreshPresetFromDevice() {
-        guard canWrite, pendingGroup == nil, pendingEqMode == nil else { return }
+        guard canWrite, !eqSettling else { return }
         let wait = 1 - Date().timeIntervalSince(lastPresetRefresh)
         guard wait <= 0 else {
             guard trailingRefresh == nil else { return }
@@ -1563,7 +1678,7 @@ final class QudelixController: ObservableObject {
     private var pendingGroup: QxEqGroup?
     private static let groupSwitchInterval: TimeInterval = 1
 
-    private func setEqGroup(_ group: QxEqGroup) {
+    private func setEqGroup(_ group: QxEqGroup, live: Bool) {
         pendingEqMode = nil
         guard group != eqGroup else { pendingGroup = nil; return }
         flushPendingSnapshot()
@@ -1575,7 +1690,7 @@ final class QudelixController: ObservableObject {
                 try? await Task.sleep(for: .seconds(wait))
                 guard let self, let queued = self.pendingGroup else { return }
                 self.pendingGroup = nil
-                self.setEqGroup(queued)
+                self.setEqGroup(queued, live: live)
             }
             return
         }
@@ -1610,6 +1725,7 @@ final class QudelixController: ObservableObject {
         presetRead = false
         onBaseEvent?(.group)
         askedCurves = []
+        guard !live else { return beginSettling() }
         transportSend(.reqEqPreset, [group.requestMask])
         transportSend(.reqDevConfig, [0xC0])
     }
@@ -1621,13 +1737,13 @@ final class QudelixController: ObservableObject {
     }
 
     private var canWrite: Bool {
-        if case .connected = connection { return compatibility.canWrite }
+        if case .connected = connection { return compatibility.canWrite && !deviceSilent }
         return false
     }
 
     private var canWriteEq: Bool {
         guard canWrite else { return false }
-        guard pendingGroup == nil, pendingEqMode == nil else {
+        guard !eqSettling else {
             DebugLog.shared.log("EQ write dropped: group switch in progress")
             return false
         }
@@ -1658,7 +1774,7 @@ final class QudelixController: ObservableObject {
 
     var canWriteNow: Bool { canWrite }
 
-    var canEditEqNow: Bool { canWriteEq }
+    var canEditEqNow: Bool { canWrite && !eqSettling }
 
     var trimRange: ClosedRange<Double> { QxVolumeRange.trim }
     var volumeLimitRange: ClosedRange<Double> { QxVolumeRange.limit }
@@ -1735,13 +1851,16 @@ final class QudelixController: ObservableObject {
         saveWasPending = true
     }
 
+    static let switchUnansweredText = "The 5K did not switch its EQ mode. Try again."
+    static let silentText = "The 5K stopped answering."
+
     private var pendingEqMode: QxEqGroup?
     private var lastEqModeSend = Date.distantPast
     private var eqModeSerial = 0
     var eqModeRetryDelays: [TimeInterval] = [1, 2, 2]
 
     func setEqMode(twentyBand: Bool) {
-        guard canWrite, !refuseDuringSession() else { return }
+        guard canWrite, !groupSettling, !refuseDuringSession() else { return }
         let desired: QxEqGroup = twentyBand ? .b20 : .user
         guard desired != (pendingEqMode ?? eqGroup) else { return }
         guard Date().timeIntervalSince(lastEqModeSend) > 0.3 else { return }
@@ -1767,6 +1886,7 @@ final class QudelixController: ObservableObject {
                 } else {
                     DebugLog.shared.log("EQ mode switch went unanswered — unlocking EQ writes")
                     self.pendingEqMode = nil
+                    self.lastImportSummary = Self.switchUnansweredText
                 }
             }
         }
@@ -2005,7 +2125,7 @@ final class QudelixController: ObservableObject {
             if byEarSessionActive {
                 _ = refuseDuringSession()
             } else if case .connected = connection {
-                lastImportSummary = compatibility.canWrite
+                lastImportSummary = deviceSilent ? Self.silentText : compatibility.canWrite
                     ? "The 5K is switching EQ mode \u{2014} try again in a moment."
                     : "Not applied — this device isn't supported."
             } else {

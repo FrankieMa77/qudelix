@@ -44,6 +44,8 @@ struct ShellFacts {
     }
 
     var linked = false
+    var silent = false
+    var wired = true
     var supported = true
     var sessionActive = false
     var test: Test?
@@ -70,6 +72,8 @@ struct ShellFacts {
     @MainActor
     init(controller: QudelixController) {
         linked = controller.isLinked
+        silent = controller.deviceSilent
+        wired = controller.usbWired
         if case .unsupported = controller.compatibility { supported = false }
         sessionActive = controller.byEarSessionActive
         matchesSource = controller.curveMatchesSource
@@ -275,7 +279,7 @@ struct StripContent: Equatable {
 
 @MainActor
 struct BarMessage: Equatable {
-    enum Kind: Equatable { case microphone, summary, correction }
+    enum Kind: Equatable { case silent, microphone, summary, correction }
     enum Action: Equatable { case useBuiltInMic, apply }
 
     var kind: Kind
@@ -326,6 +330,13 @@ struct BarMessage: Equatable {
 
     static func choose(_ facts: ShellFacts) -> BarMessage? {
         var queue: [BarMessage] = []
+        if facts.silent {
+            queue.append(BarMessage(kind: .silent, text: QudelixController.silentText + " "
+                                        + (facts.wired ? "Unplug it and plug it in again."
+                                            : "Turn it off and on again."),
+                                    detail: "Until it answers, nothing you change here reaches it. "
+                                        + "What you hear is the last curve it took."))
+        }
         if let hijack = facts.hijack {
             queue.append(BarMessage(kind: .microphone,
                                     text: hijack.isTheDevice ? "The 5K switched to call mode"
@@ -334,7 +345,7 @@ struct BarMessage: Equatable {
                                                                    deviceInputSource: hijack.deviceInputSource),
                                     action: .useBuiltInMic))
         }
-        if let summary = facts.summary, !summary.isEmpty { queue.append(result(summary)) }
+        if let summary = facts.summary, !summary.isEmpty, !facts.silent { queue.append(result(summary)) }
         if let offer = correction(facts) { queue.append(offer) }
         guard var first = queue.first else { return nil }
         first.waiting = queue.count - 1

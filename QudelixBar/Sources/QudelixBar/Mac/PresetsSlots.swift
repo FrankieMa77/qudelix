@@ -44,6 +44,12 @@ struct PresetsView: View {
 
     static let offlineNote = "The 5K isn\u{2019}t connected. You can organise presets "
         + "here; applying one needs the device."
+    static func emptyBankNote(_ group: QxEqGroup) -> String {
+        let other = group == .b20 ? "10" : "20"
+        return "No named presets in \(group.bandCount)-band mode. The 5K keeps separate slots for each mode; "
+            + "presets saved in \(other)-band mode come back when you switch to it."
+    }
+
     static let saveHereLabel = "Save here"
     static let overwriteTitle = "Replace the preset in this slot?"
 
@@ -116,7 +122,9 @@ struct PresetsView: View {
         let enabled = controller.eqControlsEnabled
         return VStack(alignment: .leading, spacing: 10) {
             offline
-            if controller.activePreset == nil {
+            if connected, controller.presetNames.isEmpty, controller.slotReported, !controller.eqSettling {
+                NoteBlock(Self.emptyBankNote(controller.eqGroup))
+            } else if controller.activePreset == nil {
                 NoteBlock("Current EQ is a custom setting, not a saved slot.")
             }
             if let suggestion = profileRules.suggestion {

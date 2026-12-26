@@ -12,6 +12,7 @@ final class ControllerEqModeTests: XCTestCase {
         await rig.connect()
         try await Task.sleep(for: .milliseconds(400))
         rig.controller.eqModeRetryDelays = [0.03, 0.03, 0.03]
+        rig.controller.settleQuiet = 0.05
         rig.controller.clearSendTrace()
         return rig
     }
@@ -42,10 +43,11 @@ final class ControllerEqModeTests: XCTestCase {
         c.setEqMode(twentyBand: true)
         c.debugIngest(Wire.deviceConfig(eqMode: 1, group: 2, slot: 255))
         XCTAssertEqual(c.eqGroup, .b20)
-        XCTAssertTrue(c.canEditEqNow)
+        XCTAssertFalse(c.canEditEqNow, "the device is still changing over")
         c.clearSendTrace()
 
         try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(c.canEditEqNow)
         XCTAssertEqual(count("reqDevConfig", in: c), 0)
         XCTAssertEqual(c.eqGroup, .b20)
     }

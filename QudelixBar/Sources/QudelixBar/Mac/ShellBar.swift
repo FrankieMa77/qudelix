@@ -138,7 +138,7 @@ struct ShellBar: View {
                 BlockButton("Details", .inverse, height: 24) { form.messageOpen.toggle() }
                     .fixedSize()
             }
-            close(message.kind)
+            if message.kind != .silent { close(message.kind) }
         }
         .padding(.leading, Metric.margin)
         .padding(.trailing, 6)
@@ -188,6 +188,9 @@ struct ShellBar: View {
         let name: String
         let help: String
         switch kind {
+        case .silent:
+            name = ""
+            help = ""
         case .microphone:
             name = "Leave this microphone alone"
             help = "Leave it — I want this microphone"
@@ -200,6 +203,7 @@ struct ShellBar: View {
         }
         return Button {
             switch kind {
+            case .silent: break
             case .microphone: micGuard.ignoreHijack()
             case .summary: controller.lastImportSummary = nil
             case .correction: suggestions.dismiss()
