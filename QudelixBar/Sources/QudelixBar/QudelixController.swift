@@ -1113,6 +1113,8 @@ final class QudelixController: ObservableObject {
 
     func followOutputs(_ devices: Published<[AudioOutput]>.Publisher) {
         outputsFollower = devices.sink { [weak self] list in
+            let own = StageState.qudelixOutput(in: list.filter(\.isBluetooth))?.uid
+            self?.ble.setOtherSound(list.contains { $0.isBluetooth && $0.uid != own })
             self?.setPlaysOverBluetooth(StageState.qudelixOutput(in: list.filter(\.isBluetooth)) != nil)
         }
     }

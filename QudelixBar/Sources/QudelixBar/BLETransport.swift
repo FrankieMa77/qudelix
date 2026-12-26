@@ -42,6 +42,7 @@ final class BLETransport: NSObject {
     var isConnected: Bool { writeChar != nil && notifyChar != nil }
 
     func start() {
+        changedAt = Date()
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
@@ -181,9 +182,69 @@ final class BLETransport: NSObject {
 
     private var playedHereLately: Bool { playsHere || Date() < playedUntil }
 
+    private var otherSound = false
+    private var changedAt = Date.distantPast
+    private var returnsMissed = 0
+    private var renewal: DispatchWorkItem?
+    private var renewing = false
+    private var closeListening = false
+    static let renewEvery: TimeInterval = 5.5
+    static let renewGap: TimeInterval = 0.05
+    static let closeWhilePlaying: TimeInterval = 30
+    static let closeWhileAway: TimeInterval = 600
+    static let returnsBeforeSearch = 3
+
+    nonisolated static func listensClosely(playsHere: Bool, otherSound: Bool, since: TimeInterval) -> Bool {
+        if playsHere { return since < closeWhilePlaying }
+        return since < closeWhileAway || !otherSound
+    }
+
+    func setOtherSound(_ other: Bool) { otherSound = other }
+
+    private func armRenewal() {
+        guard renewal == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.renewal = nil
+            self.renewRequest()
+        }
+        renewal = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.renewEvery, execute: work)
+    }
+
+    private func renewRequest() {
+        guard waitingForPinned, let p = peripheral else { return }
+        let close = Self.listensClosely(playsHere: playsHere, otherSound: otherSound,
+                                        since: Date().timeIntervalSince(changedAt))
+        if close != closeListening {
+            closeListening = close
+            DebugLog.shared.log("BLE \(close ? "renewing the request to listen closely" : "leaving the request open")")
+        }
+        guard close else {
+            armRenewal()
+            return
+        }
+        renewing = true
+        central.cancelPeripheralConnection(p)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.renewGap) { [weak self] in
+            guard let self else { return }
+            self.renewing = false
+            guard self.peripheral?.identifier == p.identifier, !self.isConnected, !self.scanSuspended,
+                  self.central.state == .poweredOn, p.state != .connected else { return }
+            self.central.connect(p, options: nil)
+            self.armRenewal()
+        }
+    }
+
+    private func isOwnCancel(_ p: CBPeripheral) -> Bool {
+        isCurrent(p) && (renewing || p.state == .connecting)
+    }
+
     func setPlaysHere(_ plays: Bool) {
         guard plays != playsHere else { return }
         playsHere = plays
+        changedAt = Date()
+        if plays, !isConnected { returnsMissed += 1 }
         if !plays { playedUntil = Date().addingTimeInterval(Self.playedWindow) }
         guard central != nil, !isConnected else { return }
         DebugLog.shared.log("BLE the 5K \(plays ? "is" : "is no longer") an audio output of this Mac")
@@ -201,6 +262,7 @@ final class BLETransport: NSObject {
     func setScanSuspended(_ suspended: Bool) {
         guard suspended != scanSuspended else { return }
         scanSuspended = suspended
+        if !suspended { changedAt = Date() }
         resetAttemptLogs()
         DebugLog.shared.log("BLE discovery \(suspended ? "suspended" : "resumed")")
         if suspended {
@@ -242,7 +304,7 @@ final class BLETransport: NSObject {
     }
 
     private func releasePendingConnect() {
-        guard let pending = peripheral, !isConnected, pending.state == .connecting else { return }
+        guard let pending = peripheral, !isConnected, renewing || pending.state == .connecting else { return }
         connectTimeout?.cancel()
         central?.cancelPeripheralConnection(pending)
         teardown(reason: "discovery suspended")
@@ -255,7 +317,7 @@ final class BLETransport: NSObject {
            let known = central.retrievePeripherals(withIdentifiers: [pinned]).first {
             logAttempt("pinned", "BLE waiting for the pinned device")
             waitFor(known)
-            guard playedHereLately else {
+            guard playedHereLately, returnsMissed >= Self.returnsBeforeSearch else {
                 stopListening()
                 return
             }
@@ -277,6 +339,7 @@ final class BLETransport: NSObject {
         let pause = DispatchWorkItem { [weak self] in
             guard let self, self.mayScanNow else { return }
             guard !self.playedHereLately else {
+                self.central.stopScan()
                 self.beginScan()
                 return
             }
@@ -302,6 +365,7 @@ final class BLETransport: NSObject {
         peripheral = p
         p.delegate = self
         central.connect(p, options: nil)
+        armRenewal()
     }
 
     private var reconnectDelay: TimeInterval = 0.5
@@ -383,6 +447,9 @@ extension BLETransport: CBCentralManagerDelegate {
 
     private func teardown(reason: String) {
         let wasUp = isConnected
+        renewal?.cancel()
+        renewal = nil
+        if wasUp { changedAt = Date() }
         peripheral = nil
         writeChar = nil
         notifyChar = nil
@@ -428,7 +495,7 @@ extension BLETransport: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-        guard isCurrent(p) else { return }
+        guard isCurrent(p), !isOwnCancel(p) else { return }
         DebugLog.shared.log("BLE connect failed: \(error?.localizedDescription ?? "?")")
         connectTimeout?.cancel()
         teardown(reason: "connect failed")
@@ -436,7 +503,7 @@ extension BLETransport: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
-        guard isCurrent(p) else { return }
+        guard isCurrent(p), !isOwnCancel(p) else { return }
         DebugLog.shared.log("BLE disconnected\(error.map { ": \($0.localizedDescription)" } ?? "")")
         connectTimeout?.cancel()
         if error != nil { consecutiveConnectFailures += 1 }
@@ -499,6 +566,8 @@ extension BLETransport: CBPeripheralDelegate {
             resetAttemptLogs()
             reconnectDelay = 0.5
             consecutiveConnectFailures = 0
+            returnsMissed = 0
+            closeListening = false
             DebugLog.shared.log("BLE adopted GAIA link: tx=\(w.uuid) rx=\(n.uuid)")
             onConnected?(p.name ?? "Qudelix 5K")
         }

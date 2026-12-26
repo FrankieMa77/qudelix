@@ -35,6 +35,27 @@ final class BLEReconnectTests: XCTestCase {
         XCTAssertFalse(accepts(shunned: true, hasPinned: true, plays: true))
     }
 
+    private func close(_ plays: Bool, other: Bool, after: TimeInterval) -> Bool {
+        BLETransport.listensClosely(playsHere: plays, otherSound: other, since: after)
+    }
+
+    func testTheAppListensCloselyWhileThe5KCanComeBack() {
+        XCTAssertTrue(close(false, other: false, after: 80))
+        XCTAssertTrue(close(false, other: true, after: 80))
+        XCTAssertTrue(close(false, other: false, after: 40_000))
+        XCTAssertTrue(close(true, other: false, after: 5))
+    }
+
+    func testTheAppDoesNotDisturbSoundForLong() {
+        XCTAssertFalse(close(false, other: true, after: 700))
+        XCTAssertFalse(close(true, other: false, after: 31))
+        XCTAssertFalse(close(true, other: true, after: 31))
+    }
+
+    func testTheRequestIsRenewedBeforeTheMacStopsListeningClosely() {
+        XCTAssertLessThan(BLETransport.renewEvery + BLETransport.renewGap, 6)
+    }
+
     func testTheKnown5KIsAlwaysTaken() {
         XCTAssertTrue(accepts(pinned: true, like: false, hasPinned: true, plays: false))
         XCTAssertFalse(accepts(pinned: true, shunned: true, hasPinned: true, plays: true))
