@@ -61,6 +61,11 @@ extension Shot {
         Shot(name: "shell-follow") { $0.follow() },
         Shot(name: "shell-paused") { $0.follow(paused: true) },
         Shot(name: "shell-session") { $0.compare(5) },
+        Shot(name: "shell-flat-slot") { $0.controller.lastImportSummary = QudelixController.flatText(19) },
+        Shot(name: "shell-flat-slot-open") { rig in
+            rig.controller.lastImportSummary = QudelixController.flatText(19)
+            rig.forms.shell.messageOpen = true
+        },
         Shot(name: "shell-silent") { $0.controller.previewSilent() },
         Shot(name: "shell-silent-open") { rig in
             rig.controller.previewSilent()

@@ -574,7 +574,6 @@ final class QudelixController: ObservableObject {
     private var snapshotWork: DispatchWorkItem?
     private var saveAllWork: DispatchWorkItem?
     private var restoreDecidedGroups: Set<UInt8> = []
-    private var preGainRepaired = false
     private var presetRead = false
     @Published private(set) var sawEqMode = false
     private var volumeKnown = false
@@ -1007,10 +1006,10 @@ final class QudelixController: ObservableObject {
         undoStack.removeAll()
         redoStack.removeAll()
         undoHeldSince = nil
-        preGainRepaired = false
         compatibility = .checking
         receivingReports = false
         lastPacketAt = .distantPast
+        flatCheck = nil
         forgetSilence()
         endSettling()
         firmwareVersion = nil
@@ -1400,13 +1399,6 @@ final class QudelixController: ObservableObject {
         let readBackPreGain = EQHeadroom.clamp(p.preGain)
         let preGainBefore = preGain
         if preGain != readBackPreGain { preGain = readBackPreGain }
-        if abs(p.preGain - p.preGainCh1) > 0.06, canWriteEq, !preGainRepaired {
-            preGainRepaired = true
-            DebugLog.shared.log(String(
-                format: "pre-gain channels disagree (%.1f / %.1f dB) — evening them up",
-                p.preGain, p.preGainCh1))
-            sendPreGain(Int((preGain * QxScale.gain).rounded()))
-        }
         if crossfeedLevel != p.crossfeedLevel { crossfeedLevel = p.crossfeedLevel }
         let readBackBands = p.bands.map { band in
             var v = band
@@ -1426,9 +1418,48 @@ final class QudelixController: ObservableObject {
         if surviving != mutedBands { mutedBands = surviving }
         reclaimMutedBands()
         presetRead = true
+        warnIfFlat(readBackBands, preGain: readBackPreGain)
         onReadback?(readBackBands, readBackPreGain)
         restoreIfNeeded()
         eqObserved()
+    }
+
+    static func flatText(_ slot: Int) -> String {
+        "Slot \(slot + 1) loaded, but its curve is flat. Every band on the 5K is at 0 dB. "
+            + "If that is not what you saved, apply the preset from Library and save it to this slot again."
+    }
+
+    static func isFlat(_ bands: [QxEqBandValue], preGain: Double) -> Bool {
+        abs(preGain) < 0.05 && bands.allSatisfy { band in
+            band.filter == .bypass || (band.filter.hasGain && abs(band.gain) < 0.05)
+        }
+    }
+
+    private struct FlatCheck {
+        var slot: Int
+        var serial: Int
+        var until: Date
+        var readings = 0
+    }
+
+    private var flatCheck: FlatCheck?
+
+    private func warnIfFlat(_ bands: [QxEqBandValue], preGain: Double) {
+        guard var check = flatCheck, !loadPending else { return }
+        guard check.serial == editSerial, Date() < check.until, sourceSlot == check.slot,
+              let name = presetNames[check.slot], !name.lowercased().contains("flat") else {
+            flatCheck = nil
+            return
+        }
+        let text = Self.flatText(check.slot)
+        if Self.isFlat(bands, preGain: preGain) {
+            DebugLog.shared.log("slot \(check.slot + 1) has a name but a flat curve")
+            lastImportSummary = text
+        } else if lastImportSummary == text {
+            lastImportSummary = nil
+        }
+        check.readings += 1
+        flatCheck = check.readings < 2 ? check : nil
     }
 
     #if DEBUG
@@ -1923,6 +1954,8 @@ final class QudelixController: ObservableObject {
         mutedBands = [:]
         pendingLoads.append(PendingLoad(slot: index, automatic: automatic, before: before))
         awaitLoadAnswer()
+        flatCheck = automatic ? nil : FlatCheck(slot: index, serial: editSerial,
+                                                until: Date().addingTimeInterval(Self.slotEchoWait + 1))
         transportSend(.loadEqPreset, QxSlot.payload(index, group: eqGroup))
         transportSend(.reqDevConfig, [QxConfigMask.sys2 | QxConfigMask.eq])
         return true
