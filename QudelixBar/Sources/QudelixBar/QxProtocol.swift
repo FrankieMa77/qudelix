@@ -46,6 +46,8 @@ package enum QxCmd: UInt16 {
     case saveAll          = 0x1007
     case notification     = 0x2000
     case warning          = 0x2002
+
+    package var shapesTheCurve: Bool { self == .setEqBandParam || self == .setEqPreGain }
 }
 
 enum QxVolumeParam: UInt8 {

@@ -140,14 +140,34 @@ final class HIDTransport {
     private var consecutiveTxErrors = 0
     private static let txErrorLimit = 5
 
-    private var pending: [String: (QxCmd, [UInt8])] = [:]
+    private var pending: [String: (cmd: QxCmd, data: [UInt8], round: Int)] = [:]
     private var pendingOrder: [String] = []
     private var draining = false
 
+    private let roundLock = NSLock()
+    private var eqRound = 0
+
+    private var currentEqRound: Int {
+        roundLock.lock()
+        defer { roundLock.unlock() }
+        return eqRound
+    }
+
+    func dropWaitingEq() {
+        roundLock.lock()
+        eqRound += 1
+        roundLock.unlock()
+    }
+
+    static func outdated(_ cmd: QxCmd, round: Int, current: Int) -> Bool {
+        cmd.shapesTheCurve && round < current
+    }
+
     func sendCoalesced(_ cmd: QxCmd, _ data: [UInt8], key: String) {
+        let round = currentEqRound
         queue.async { [self] in
             if pending[key] == nil { pendingOrder.append(key) }
-            pending[key] = (cmd, data)
+            pending[key] = (cmd, data, round)
             drainIfNeeded()
         }
     }
@@ -178,8 +198,9 @@ final class HIDTransport {
     private func drainNow() {
         while !pendingOrder.isEmpty {
             let key = pendingOrder.removeFirst()
-            guard let (cmd, data) = pending.removeValue(forKey: key) else { continue }
-            sendNow(cmd, data)
+            guard let next = pending.removeValue(forKey: key),
+                  !Self.outdated(next.cmd, round: next.round, current: currentEqRound) else { continue }
+            sendNow(next.cmd, next.data)
         }
     }
 

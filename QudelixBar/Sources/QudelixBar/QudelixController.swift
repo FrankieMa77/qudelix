@@ -197,6 +197,7 @@ final class QudelixController: ObservableObject {
         trace("coalesced:\(cmd)")
         debugWire?(cmd, data)
         #endif
+        if cmd.shapesTheCurve { curveWrittenAt = Date() }
         watchForSilence()
         switch link {
         case .usb: hid.sendCoalesced(cmd, data, key: key)
@@ -316,6 +317,15 @@ final class QudelixController: ObservableObject {
         return true
     }
 
+    private func dropWaitingEqSends() {
+        #if DEBUG
+        trace("drop")
+        debugDrop?()
+        #endif
+        hid.dropWaitingEq()
+        ble.dropWaitingEq()
+    }
+
     func flushPendingEqSends() {
         #if DEBUG
         trace("flush")
@@ -341,6 +351,7 @@ final class QudelixController: ObservableObject {
     #if DEBUG
     private(set) var sendTrace: [String] = []
     var debugWire: ((QxCmd, [UInt8]) -> Void)?
+    var debugDrop: (() -> Void)?
     private static let sendTraceDepth = 64
     private func trace(_ entry: String) {
         sendTrace.append(entry)
@@ -463,6 +474,8 @@ final class QudelixController: ObservableObject {
         sourceSlot = nil
         foreignSlot = nil
         pendingLoads = []
+        stopCleaning()
+        curveWrittenAt = .distantPast
         loadLanded = false
         loadWait?.cancel()
         loadWait = nil
@@ -542,6 +555,7 @@ final class QudelixController: ObservableObject {
         var slot: Int
         var automatic: Bool
         var before: BeforeLoad
+        var again = false
     }
 
     private struct BeforeLoad {
@@ -569,7 +583,12 @@ final class QudelixController: ObservableObject {
     private enum LoadDoubt { case none, waiting, asked }
 
     static let unansweredText = "The 5K did not answer."
-    var loadPending: Bool { !pendingLoads.isEmpty }
+    var loadPending: Bool { !pendingLoads.isEmpty || cleaningSlot != nil }
+    private var cleaningSlot: Int?
+    private var cleaningTask: Task<Void, Never>?
+    private var curveWrittenAt = Date.distantPast
+    private static let recentWrite: TimeInterval = 1
+    var slotQuiet: TimeInterval = 0.25
     private static let slotEchoWait: TimeInterval = 2
     private var snapshotWork: DispatchWorkItem?
     private var saveAllWork: DispatchWorkItem?
@@ -1202,7 +1221,13 @@ final class QudelixController: ObservableObject {
             switch data[0] {
             case 129:
                 guard let slot = QxPacket.notifiedValue(data).map(QxSlot.index) else { break }
-                if loadPending { slotNamed(slot) } else { setActivePreset(slot) }
+                if cleaningSlot != nil {
+                    if slot != 255 { setActivePreset(slot) }
+                } else if loadPending {
+                    if reloadOvertaken(by: slot) { setActivePreset(slot) } else { slotNamed(slot) }
+                } else {
+                    setActivePreset(slot)
+                }
             case 130:
                 if let value = QxPacket.notifiedValue(data), Date() >= eqEnableEditUntil,
                    eqEnabled != (value != 0) {
@@ -1504,17 +1529,62 @@ final class QudelixController: ObservableObject {
             }
             return
         }
-        guard activePreset != idx || deviceSlotCustom else { return }
+        guard activePreset != idx || deviceSlotCustom || cleaningSlot != nil else { return }
         activePreset = idx
         sourceSlot = idx
         slotEdited = false
         wroteOnOurOwn = false
         deviceSlotCustom = false
+        followDeviceSlot(idx, alreadyReported: alreadyReported)
+    }
+
+    private func followDeviceSlot(_ idx: Int, alreadyReported: Bool) {
         if alreadyReported { deviceChangedTheCurve() }
-        if alreadyReported, presetRead {
+        guard alreadyReported, presetRead else { return }
+        if cleaningSlot != nil || Date().timeIntervalSince(curveWrittenAt) < Self.recentWrite {
+            cleanSlot(idx)
+        } else {
             refreshPresetFromDevice()
-            onBaseEvent?(.deviceSlot)
         }
+        onBaseEvent?(.deviceSlot)
+    }
+
+    private func cleanSlot(_ idx: Int) {
+        dropWaitingEqSends()
+        cleaningTask?.cancel()
+        cleaningSlot = idx
+        let serial = editSerial
+        cleaningTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(self?.slotQuiet ?? 0))
+            guard let self, !Task.isCancelled else { return }
+            self.stopCleaning()
+            guard serial == self.editSerial, !self.byEarSessionActive,
+                  self.loadPreset(idx, automatic: true, again: true) else {
+                self.refreshPresetFromDevice()
+                return
+            }
+            self.curveWrittenAt = .distantPast
+            DebugLog.shared.log("slot \(idx + 1) changed while the EQ was being written, loading it again")
+        }
+    }
+
+    private func stopCleaning() {
+        cleaningTask?.cancel()
+        cleaningTask = nil
+        cleaningSlot = nil
+    }
+
+    private func reloadOvertaken(by slot: Int) -> Bool {
+        guard let load = pendingLoads.last, load.again, slot != load.slot,
+              (0..<Self.presetCount).contains(slot) else { return false }
+        forgetLoadDoubt()
+        loadWait?.cancel()
+        loadWait = nil
+        loadLanded = false
+        pendingLoads = []
+        awaitedSlots.removeAll { $0.slot == load.slot }
+        curveWrittenAt = Date()
+        return true
     }
 
     private func deviceChangedTheCurve() {
@@ -1532,11 +1602,7 @@ final class QudelixController: ObservableObject {
         slotEdited = false
         wroteOnOurOwn = false
         deviceSlotCustom = false
-        if alreadyReported { deviceChangedTheCurve() }
-        if alreadyReported, presetRead {
-            refreshPresetFromDevice()
-            onBaseEvent?(.deviceSlot)
-        }
+        followDeviceSlot(idx, alreadyReported: alreadyReported)
     }
 
     private func answerLoad(_ idx: Int, asked: Bool) {
@@ -1924,10 +1990,11 @@ final class QudelixController: ObservableObject {
     }
 
     @discardableResult
-    func loadPreset(_ index: Int, automatic: Bool = false) -> Bool {
+    func loadPreset(_ index: Int, automatic: Bool = false, again: Bool = false) -> Bool {
         guard canWriteEq, !refuseDuringSession(),
               (0..<Self.presetCount).contains(index) else { return false }
         if !automatic { onUserPick?() }
+        stopCleaning()
         editSerial += 1
         flushPendingEqSends()
         lastImportSummary = nil
@@ -1939,7 +2006,7 @@ final class QudelixController: ObservableObject {
                                 restoreOpen: !restoreDecidedGroups.contains(eqGroup.rawValue),
                                 bands: bands, preGain: preGain)
         restoreDecidedGroups.insert(eqGroup.rawValue)
-        if presetRead { checkpoint("load \(presetLabel(index))", discrete: true) }
+        if presetRead, !again { checkpoint("load \(presetLabel(index))", discrete: true) }
         eqSourceName = presetLabel(index)
         requestedCorrection = nil
         sourceCurve = nil
@@ -1952,7 +2019,7 @@ final class QudelixController: ObservableObject {
         deviceSlotCustom = false
         awaitSlotEcho(index, marks: false)
         mutedBands = [:]
-        pendingLoads.append(PendingLoad(slot: index, automatic: automatic, before: before))
+        pendingLoads.append(PendingLoad(slot: index, automatic: automatic, before: before, again: again))
         awaitLoadAnswer()
         flatCheck = automatic ? nil : FlatCheck(slot: index, serial: editSerial,
                                                 until: Date().addingTimeInterval(Self.slotEchoWait + 1))

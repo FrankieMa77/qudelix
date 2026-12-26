@@ -104,6 +104,11 @@ final class BLETransport: NSObject {
         }
     }
 
+    func dropWaitingEq() {
+        pending = pending.filter { !$0.value.0.shapesTheCurve }
+        pendingOrder.removeAll { pending[$0] == nil }
+    }
+
     func clearPending() {
         pending = [:]
         pendingOrder = []

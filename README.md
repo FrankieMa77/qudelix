@@ -173,7 +173,7 @@ Because the app is signed ad-hoc, macOS cannot tell you who built it, and the
 release is what narrows that gap. Before opening the DMG:
 
 ```
-shasum -a 256 ~/Downloads/Qudelix-1.7.5.dmg
+shasum -a 256 ~/Downloads/Qudelix-1.7.6.dmg
 ```
 
 Compare the result against the SHA-256 in the [latest release
@@ -181,7 +181,7 @@ notes](../../releases/latest). Or, if you also downloaded the `.dmg.sha256`
 file, let `shasum` do the comparison:
 
 ```
-cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.5.dmg.sha256
+cd ~/Downloads && shasum -a 256 -c Qudelix-1.7.6.dmg.sha256
 ```
 
 That should print `OK`. If the hashes differ, or the check fails, do not open
@@ -746,6 +746,13 @@ than there.
   exists, but downloading and installing it is manual.
 
 ## Changelog
+
+### 1.7.6 — 2026-12-26
+
+- Changing slots on the 5K itself, or from another app, while Auto-trim or
+  Auto-fit was writing could leave a mix of two slots playing, and the app kept
+  the mix as your curve. The writes still waiting for the old slot are now
+  dropped, and the new slot is loaded once more so it plays as it was saved.
 
 ### 1.7.5 — 2026-12-26
 

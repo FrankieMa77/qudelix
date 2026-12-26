@@ -52,6 +52,7 @@ final class TimedFiveK {
         flash = live
         path = [Moment(at: 0, curve: live, what: "start")]
         self.rig.controller.debugWire = { [weak self] cmd, data in self?.queue(cmd, data) }
+        self.rig.controller.debugDrop = { [weak self] in self?.tx.removeAll { $0.key != nil } }
     }
 
     static func curve(_ rows: [(Int, Double)], preGain: Double, q: Double = 1.414) -> SimCurve {
@@ -87,6 +88,16 @@ final class TimedFiveK {
         path.append(Moment(at: now, curve: live, what: "slot \(index + 1)"))
         answer(readback(), after: 6)
     }
+
+    func loadedElsewhere(_ index: Int) {
+        guard let slot = slots[index] else { return }
+        live = slot
+        current = index
+        path.append(Moment(at: now, curve: live, what: "slot \(index + 1) from outside"))
+        answer([Wire.presetChanged(group: 2, slot: index)] + readback(), after: 6)
+    }
+
+    var waitingEqWrites: Int { tx.filter { $0.key != nil }.count }
 
     func forgetPath() { path = [Moment(at: now, curve: live, what: "start")] }
 
