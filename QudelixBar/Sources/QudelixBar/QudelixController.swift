@@ -531,22 +531,6 @@ final class QudelixController: ObservableObject {
         armSaveAll()
     }
 
-    private func saveWhileSilent() -> Bool {
-        guard canWrite, !loadPending, !byEarSessionActive, mutedBands.isEmpty else { return false }
-        flushPendingEqSends()
-        let followed = (bands: bands, preGain: preGain)
-        if let base = baseProvider?() {
-            writeFollowed(bands: base.bands, preGain: base.preGain)
-            guard Self.sameQuantized(bands, base.bands) else { return false }
-            flushPendingEqSends()
-        }
-        transportSend(.saveAll)
-        writeFollowed(bands: followed.bands, preGain: followed.preGain)
-        flushPendingEqSends()
-        saveWasPending = false
-        return true
-    }
-
     private func releaseParkedSave() {
         guard saveWasPending, !byEarSessionActive, mutedBands.isEmpty else { return }
         saveWasPending = false
@@ -1411,7 +1395,7 @@ final class QudelixController: ObservableObject {
 
     private func answerLoad(_ idx: Int, asked: Bool) {
         guard let load = pendingLoads.first else { return }
-        if idx == load.slot || (idx == 255 && slotEdited) {
+        if idx == load.slot || (idx == 255 && slotEdited && namedSlot == load.slot) {
             confirmLoad(at: 0)
         } else if let later = pendingLoads.firstIndex(where: { $0.slot == idx }) {
             confirmLoad(at: later)
@@ -1731,6 +1715,10 @@ final class QudelixController: ObservableObject {
 
     private var eqEnableEditUntil = Date.distantPast
 
+    func followSwitched() {
+        if !byEarSessionActive { lastImportSummary = nil }
+    }
+
     func setEqEnabled(_ on: Bool, persistToFlash: Bool = true, duringSession: Bool = false) {
         guard canWriteEq else { return }
         if !duringSession, refuseDuringSession() { return }
@@ -1744,7 +1732,7 @@ final class QudelixController: ObservableObject {
         eqEdited(persistToFlash: false)
         saveAllWork?.cancel()
         saveAllWork = nil
-        if on || !saveWhileSilent() { saveWasPending = true }
+        saveWasPending = true
     }
 
     private var pendingEqMode: QxEqGroup?

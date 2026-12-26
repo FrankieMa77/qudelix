@@ -207,6 +207,7 @@ final class ShotRig {
         controller.crossfeedLevel = 0
         controller.preGain = -6.1
         controller.activePreset = 2
+        controller.sourceSlot = 2
         controller.presetNames = [0: "Harman", 2: ShotRig.headphone, 5: "Bass boost"]
         controller.bands = ShotRig.bands
         controller.beginUndoStep("band 2")

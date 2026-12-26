@@ -158,7 +158,7 @@ final class SlotFollowTimingTests: XCTestCase {
         let followed = b.sim.live
         b.c.setEqEnabled(false)
         run(b, 1)
-        XCTAssertTrue(b.sim.flash.matches(Session.slot3), "flash pre \(b.sim.flash.preGain)")
+        XCTAssertFalse(b.sim.flash.matches(followed), "flash pre \(b.sim.flash.preGain)")
         XCTAssertFalse(followed.matches(Session.slot3))
         b.c.setEqEnabled(true)
         run(b, 2)
@@ -167,6 +167,102 @@ final class SlotFollowTimingTests: XCTestCase {
         let off = zip(b.sim.live.bands, followed.bands).map { abs($0.gain - $1.gain) }.max() ?? 0
         XCTAssertLessThan(off, 0.5)
         XCTAssertTrue(base(b).matches(Session.slot3))
+    }
+
+    private final class Power {
+        var on = true
+        var stored: Bool?
+        var log: [String] = []
+    }
+
+    private func watchPower(_ b: Bench) -> Power {
+        let power = Power()
+        let next = b.c.debugWire
+        b.c.debugWire = { cmd, data in
+            if cmd == .setEqEnable { power.on = data[1] != 0; power.log.append(power.on ? "on" : "off") }
+            if cmd == .saveAll { power.stored = power.on; power.log.append("save " + (power.on ? "on" : "off")) }
+            next?(cmd, data)
+        }
+        return power
+    }
+
+    func testEqOnIsStoredAfterOffAndOn() async {
+        for (fit, trim) in [(false, false), (false, true), (true, true)] {
+            let b = await bench(fit: fit, trim: trim)
+            run(b, 5)
+            let power = watchPower(b)
+            b.c.setEqEnabled(false)
+            run(b, 2)
+            b.c.setEqEnabled(true)
+            run(b, 3)
+            try? await Task.sleep(for: .milliseconds(5300))
+            run(b, 60)
+            XCTAssertNotEqual(power.stored, false, "fit \(fit) trim \(trim): \(power.log)")
+        }
+    }
+
+    func testThe5KWasOffAfterEqOffAndOn() async {
+        let b = await bench(trim: true)
+        run(b, 5)
+        let power = watchPower(b)
+        b.c.setEqEnabled(false)
+        run(b, 2)
+        b.c.setEqEnabled(true)
+        run(b, 5)
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(b.c.eqEnabled)
+        b.sim.powerCycle()
+        await b.sim.replug()
+        b.c.debugIngest(Wire.deviceConfig(eqMode: 1, group: 2, slot: 255, enabled: power.stored ?? true))
+        run(b, 5)
+        XCTAssertTrue(b.c.eqEnabled, "\(power.log)")
+    }
+
+    func testHowLongEqOnTakesAfterEqOff() async {
+        for (fit, trim) in [(false, false), (false, true), (true, true)] {
+            let b = await bench(fit: fit, trim: trim)
+            run(b, 5)
+            for wait in [100, 300, 600] {
+                b.c.setEqEnabled(false)
+                b.sim.advance(wait)
+                let t = b.sim.now
+                b.c.setEqEnabled(true)
+                b.sim.advance(3000)
+                let on = b.sim.path.last { $0.what == "eq on" }.map { $0.at - t } ?? -1
+                XCTAssertLessThan(on, 200, "fit \(fit) trim \(trim) after \(wait)")
+                run(b, 2)
+            }
+        }
+    }
+
+    func testAnEditWhileTheEmptyAnswerIsCheckedDoesNotMarkTheSlot() async {
+        for ms in [20, 60, 100, 200, 300] {
+            let b = await bench()
+            b.c.loadPreset(5)
+            b.sim.advance(ms)
+            var band = b.c.bands[4]
+            band.gain = 3
+            b.c.updateBand(4, band)
+            b.sim.advance(150)
+            try? await Task.sleep(for: .milliseconds(450))
+            b.sim.advance(500)
+            try? await Task.sleep(for: .milliseconds(1700))
+            run(b, 2)
+            XCTAssertNotEqual(b.c.sourceSlot, 5, "edit \(ms) ms after the click, \(b.c.lastImportSummary ?? "-")")
+            XCTAssertEqual(b.sim.live.bands[4].gain, 3)
+            XCTAssertEqual(b.c.bands[4].gain, 3, "edit \(ms) ms after the click")
+        }
+    }
+
+    func testTurningAutoFitOnClearsAnOldEmptySlotMessage() async {
+        let b = await bench()
+        b.c.loadPreset(5)
+        b.sim.advance(200)
+        try? await Task.sleep(for: .milliseconds(450))
+        b.sim.advance(500)
+        XCTAssertNotNil(b.c.lastImportSummary)
+        b.c.followSwitched()
+        XCTAssertNil(b.c.lastImportSummary)
     }
 
     func testASilentAnswerToAnEmptySlot() async {

@@ -124,7 +124,10 @@ struct AutomationPanel: View {
                                    autoTrimOn: automation.autoTrimOn).first
             ?? ""
         return EQBlock(title: "Auto-fit",
-                       isOn: Binding(get: { automation.autoFit }, set: { automation.setAutoFit($0) }),
+                       isOn: Binding(get: { automation.autoFit }, set: {
+                           controller.followSwitched()
+                           automation.setAutoFit($0)
+                       }),
                        word: Self.fitWord(autoFit: on, following: automation.following,
                                           paused: automation.paused, deviationDb: automation.deviationDb),
                        help: Self.fitHelp, text: shown, detail: note ?? shown) {
@@ -163,7 +166,10 @@ struct AutomationPanel: View {
         let full = Self.sentenceCase(lines.first ?? "")
         let shown = Self.sentenceCase(lines.count > 1 ? lines[1] : lines.first ?? "")
         return EQBlock(title: "Auto-trim",
-                       isOn: Binding(get: { automation.autoTrimOn }, set: { automation.setAutoTrim(on: $0) }),
+                       isOn: Binding(get: { automation.autoTrimOn }, set: {
+                           controller.followSwitched()
+                           automation.setAutoTrim(on: $0)
+                       }),
                        word: Self.trimWord(on: on, detecting: stageState.detectQuality,
                                            mode: automation.autoTrimMode,
                                            learned: automation.baseline.isLearned),

@@ -725,7 +725,6 @@ package final class AppModel {
                         pendingSave = true
                         saveTimer?.cancel()
                         saveTimer = nil
-                        if !on, await eq.savingWhileSilent(active) { pendingSave = false }
                     } else {
                         armSave()
                     }

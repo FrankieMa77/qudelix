@@ -191,7 +191,10 @@ struct EQReference: View {
                           : "Fit this headphone's correction again with the recommended "
                             + "target, for the current band layout.")
             }
-            BlockToggle("Auto-fit", isOn: Binding(get: { automation.autoFit }, set: { automation.setAutoFit($0) }))
+            BlockToggle("Auto-fit", isOn: Binding(get: { automation.autoFit }, set: {
+                controller.followSwitched()
+                automation.setAutoFit($0)
+            }))
                 .fixedSize()
                 .help(AutomationPanel.fitHelp)
             if automation.following {
