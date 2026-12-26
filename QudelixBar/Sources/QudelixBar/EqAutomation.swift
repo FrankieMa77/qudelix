@@ -162,6 +162,10 @@ final class EqAutomation: ObservableObject {
         controller.onFlashCommitted = { [weak self] in self?.flashCommitted() }
         controller.onSessionBegin = { [weak self] in self?.suspendForSession() }
         controller.onSessionEnd = { [weak self] in self?.resumeAfterSession() }
+        controller.followEngaged = { [weak self] in
+            guard let self else { return false }
+            return self.wantsFollow && self.base != nil && !self.paused
+        }
         controller.onReferenceLanded = { [weak self] curve, group in
             self?.recordReference(curve, for: group)
         }

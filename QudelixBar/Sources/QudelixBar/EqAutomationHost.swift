@@ -28,6 +28,7 @@ protocol EqAutomationHost: AnyObject {
     var onSessionBegin: (() -> Void)? { get set }
     var onSessionEnd: (() -> Void)? { get set }
     var onReferenceLanded: ((ReferenceCurve, QxEqGroup) -> Void)? { get set }
+    var followEngaged: (() -> Bool)? { get set }
 
     @discardableResult
     func writeFollowed(bands target: [QxEqBandValue], preGain: Double,

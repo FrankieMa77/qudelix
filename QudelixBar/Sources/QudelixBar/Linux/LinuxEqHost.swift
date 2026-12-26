@@ -8,6 +8,7 @@ final class LinuxEqHost: EqAutomationHost, TuneHost {
     var onReadback: (([QxEqBandValue], Double) -> Void)?
     var onBaseEvent: ((EqBaseEvent) -> Void)?
     var onFlashCommitted: (() -> Void)?
+    var followEngaged: (() -> Bool)?
     var onSessionBegin: (() -> Void)?
     var onSessionEnd: (() -> Void)?
     var onReferenceLanded: ((ReferenceCurve, QxEqGroup) -> Void)?

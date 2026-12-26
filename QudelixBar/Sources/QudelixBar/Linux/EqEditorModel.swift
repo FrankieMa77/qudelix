@@ -809,6 +809,17 @@ package final class EqEditorModel {
         return true
     }
 
+    func savingWhileSilent(_ session: QxSession) async -> Bool {
+        guard !hasMutes, !sessionActive else { return false }
+        flashHolds += 1
+        defer { flashHolds -= 1 }
+        let followed = (bands: bands, preGain: preGain)
+        if let base = host.eqHost.baseProvider?(), !(await writeBaseDirect(session, base)) { return false }
+        try? await session.saveAll()
+        _ = await writeBaseDirect(session, followed)
+        return true
+    }
+
     func prepareModeChange(_ session: QxSession) async -> Bool {
         await flushWrites()
         modeChanging = true

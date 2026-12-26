@@ -158,6 +158,7 @@ final class QudelixController: ObservableObject {
     var onSessionBegin: (() -> Void)?
     var onSessionEnd: (() -> Void)?
     var onUserPick: (() -> Void)?
+    var followEngaged: (() -> Bool)?
     var slotReported: Bool { slotReportSeen }
     var onReferenceLanded: ((ReferenceCurve, QxEqGroup) -> Void)?
 
@@ -512,6 +513,22 @@ final class QudelixController: ObservableObject {
             return
         }
         armSaveAll()
+    }
+
+    private func saveWhileSilent() -> Bool {
+        guard canWrite, !loadPending, !byEarSessionActive, mutedBands.isEmpty else { return false }
+        flushPendingEqSends()
+        let followed = (bands: bands, preGain: preGain)
+        if let base = baseProvider?() {
+            writeFollowed(bands: base.bands, preGain: base.preGain)
+            guard Self.sameQuantized(bands, base.bands) else { return false }
+            flushPendingEqSends()
+        }
+        transportSend(.saveAll)
+        writeFollowed(bands: followed.bands, preGain: followed.preGain)
+        flushPendingEqSends()
+        saveWasPending = false
+        return true
     }
 
     private func releaseParkedSave() {
@@ -1606,7 +1623,14 @@ final class QudelixController: ObservableObject {
         eqEnabled = on
         eqEnableEditUntil = Date().addingTimeInterval(1.5)
         transportSend(.setEqEnable, [eqGroup.rawValue, on ? 1 : 0])
-        eqEdited(persistToFlash: persistToFlash)
+        guard persistToFlash, !duringSession, followEngaged?() == true else {
+            eqEdited(persistToFlash: persistToFlash)
+            return
+        }
+        eqEdited(persistToFlash: false)
+        saveAllWork?.cancel()
+        saveAllWork = nil
+        if on || !saveWhileSilent() { saveWasPending = true }
     }
 
     private var pendingEqMode: QxEqGroup?

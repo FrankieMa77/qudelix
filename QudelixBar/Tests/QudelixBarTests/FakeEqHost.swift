@@ -26,6 +26,7 @@ final class FakeEqHost: EqAutomationHost, TuneHost {
     var onSessionBegin: (() -> Void)?
     var onSessionEnd: (() -> Void)?
     var onReferenceLanded: ((ReferenceCurve, QxEqGroup) -> Void)?
+    var followEngaged: (() -> Bool)?
 
     private(set) var writes: [(bands: [QxEqBandValue], preGain: Double)] = []
     private(set) var bandUpdates = 0
@@ -75,6 +76,8 @@ final class FakeEqHost: EqAutomationHost, TuneHost {
     var loadPending = false
     func keptSessionResult() { onBaseEvent?(.kept) }
     func commitPendingSave() -> Bool { true }
+
+    func requestCurve() {}
 
     func announce(_ note: String) {}
 

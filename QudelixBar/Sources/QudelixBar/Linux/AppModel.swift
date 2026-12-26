@@ -720,7 +720,16 @@ package final class AppModel {
                 try await active.setDacFilter(index: index)
             case .eq(let on, let persist):
                 try await active.setEqEnabled(on)
-                if persist { armSave() }
+                if persist {
+                    if eqHost.followEngaged?() == true {
+                        pendingSave = true
+                        saveTimer?.cancel()
+                        saveTimer = nil
+                        if !on, await eq.savingWhileSilent(active) { pendingSave = false }
+                    } else {
+                        armSave()
+                    }
+                }
             case .volume(let db):
                 try await active.setVolume(db: db)
             }
